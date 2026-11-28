@@ -26,7 +26,7 @@
       "repository": "https://github.com/weareheadless/helloada-ada-e2e-studio-intake-0aa0b1a55ae48348.git",
       "schemaIdentity": "57900a07b65e5c68cd9677a30c8d96137308eea0eaf28f45e128c1a2782c8c4d",
       "schemaRevision": 14,
-      "sharedRuntimeUpdate": "canary",
+      "sharedRuntimeUpdate": "manual",
       "websitePresent": false,
       "worker": "helloada-ada-e2e-studio-intake-0aa0b1a55ae48348"
     },
@@ -188,7 +188,7 @@
       "repository": "https://github.com/weareheadless/helloada-weareheadless.git",
       "schemaIdentity": "57900a07b65e5c68cd9677a30c8d96137308eea0eaf28f45e128c1a2782c8c4d",
       "schemaRevision": 14,
-      "sharedRuntimeUpdate": "automatic",
+      "sharedRuntimeUpdate": "canary",
       "websitePresent": false,
       "worker": "helloada-weareheadless"
     }
