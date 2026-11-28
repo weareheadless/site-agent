@@ -124,11 +124,29 @@ jobs:
               name: deploy["identity"][name]
               for name in ("contentContract", "payloadCore", "schemaRevision", "schemaIdentity", "migrationHead")
           }
+          # The shared Payload contract belongs to the platform, not to this
+          # repository. It is identical for every tenant and it moves when the
+          # fleet moves, so the copy committed here records the last sync; it is
+          # not authority over the revision being released now. Comparing the
+          # two refused every release of a repository that had not been
+          # re-synced since the contract advanced, which looks exactly like a
+          # broken site and strands it until someone runs the fleet sync by
+          # hand. Adopt what the platform registered and say so.
+          #
+          # Nothing is unguarded by this: the deploy step below proves the
+          # materialized build against these values - the installed Payload
+          # core version, the generated schema identity, and the tenant's own
+          # live migration ledger - so a checkout that cannot host this
+          # contract still fails, with a reason that names the real mismatch.
           for name, value in contract.items():
               if value is None:
                   raise SystemExit(f"the platform did not report the registered {name}")
-              if customer.get(name) not in (None, value):
-                  raise SystemExit(f"the repository release identity disagrees on {name}")
+              committed = customer.get(name)
+              if committed not in (None, value):
+                  print(
+                      f"::notice::this repository records {name}={committed} and the platform "
+                      f"registers {value}; releasing the registered contract"
+                  )
               customer[name] = value
           if not deploy.get("turnstileSiteKey"):
               raise SystemExit("the platform did not report the registered Turnstile sitekey")

@@ -61,3 +61,30 @@ def test_a_missing_oidc_token_is_named_instead_of_misreported():
 
 def _workflow_text():
     return WORKFLOW.read_text(encoding='utf-8')
+
+
+def test_a_repository_never_refuses_the_registered_contract_it_inherits():
+    """The shared Payload contract is shell configuration, not tenant state.
+
+    `payloadCore`, `contentContract`, `schemaRevision` and `schemaIdentity` are
+    identical for every tenant and the release overlay rewrites the tenant's
+    package and Wrangler pins from the platform's own copy before it installs.
+    The committed `.github/helloada-release.json` therefore records the last
+    sync; it is not authority over the revision being released now. Refusing on
+    that difference stranded every repository that had not been re-synced since
+    the contract advanced, and looked exactly like a broken site.
+
+    The build still proves the public is hostable: after materializing, the
+    deploy asserts the installed core version, the generated schema identity
+    and the tenant's live migration ledger against this same contract.
+    """
+    script = _step("Fetch this run's deploy material")['run']
+    assert 'disagrees on' not in script, (
+        'the workbook must adopt the registered contract, not refuse a stale copy'
+    )
+    assert 'customer[name] = value' in script, (
+        'the registered contract must still be adopted'
+    )
+    assert 'the platform did not report the registered' in script, (
+        'a missing contract field must still fail closed'
+    )
