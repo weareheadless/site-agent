@@ -47,6 +47,19 @@ CANONICAL_CUSTOMER = {
 }
 
 
+def _repo_copy_ignore(directory: str, names: list[str]) -> set[str]:
+    """Skip everything a checkout does not carry as source.
+
+    ``payload_template_copy_ignore`` drops build output, caches and credentials;
+    ``.git`` and ``.venv`` are repo-level and are added here. Without this a
+    full-suite copy pulls in gigabytes of dependencies the fingerprint never
+    reads.
+    """
+    return payload_template_copy_ignore(directory, names) | set(
+        shutil.ignore_patterns(".git", ".venv")(directory, names)
+    )
+
+
 def _tenant_checkout(root: Path) -> Path:
     checkout = root / "tenant"
     # A tenant checkout is tracked source. Installed dependencies and previous
@@ -267,7 +280,7 @@ def test_overlay_requires_matching_actual_runtime_fingerprint_before_writes(tmp_
     checkout = _tenant_checkout(tmp_path)
     before = {p.relative_to(checkout).as_posix(): p.read_bytes() for p in checkout.rglob("*") if p.is_file()}
     control = tmp_path / "control"
-    shutil.copytree(ROOT, control, ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__"))
+    shutil.copytree(ROOT, control, ignore=_repo_copy_ignore)
     actual = shared_runtime_fingerprint(control)
     with pytest.raises(SharedRuntimeError, match="does not match"):
         apply_shared_runtime_overlay(control, checkout, CUSTOMER,
