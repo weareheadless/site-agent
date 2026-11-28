@@ -99,10 +99,14 @@ _PREVIEW_ADDRESS_RETRY_SECONDS = 600
 _CANDIDATE_BUILD_EVENT = "helloada-candidate"
 _CANDIDATE_BUILD_ARTIFACT = "candidate-open-next"
 # A candidate receipt is one JSON file. The compiled candidate is the other
-# artifact and is bounded by what a build can produce; a receipt anywhere near
-# this bound means the repository uploaded its whole release tree under that
-# name, which is a download a preview cannot afford to wait for.
-_MAX_CANDIDATE_ARTIFACT_BYTES = 64 * 1024 ** 2
+# artifact and grows with the site, so only the receipt has a size bound; a
+# receipt anywhere near this means the repository uploaded its whole release
+# tree under that name, which is a download a preview cannot afford to wait for.
+_MAX_CANDIDATE_RECEIPT_BYTES = 64 * 1024 ** 2
+# How long one artifact download may take. A preview is a few minutes of work;
+# this bounds the transfer itself, because a socket timeout is per read and a
+# trickling stream can outlast every deadline the caller checks between steps.
+_CANDIDATE_DOWNLOAD_SECONDS = 120
 _CANDIDATE_RECEIPT_ARTIFACT = "candidate-receipt"
 # A compiled candidate is a complete application, so it is served at its own
 # signed origin (application/preview_host.py) instead of a route inside the
@@ -1117,15 +1121,20 @@ class SourceDeploymentService:
         # artifact, and downloading it at a runner's link speed is what a
         # preview "loading forever" actually is. Refuse it by size instead, so
         # the reason is immediate and the message can name the cause.
-        declared = int(match.get("size_in_bytes") or 0)
-        if declared > _MAX_CANDIDATE_ARTIFACT_BYTES:
-            if self.memory is not None:
-                self.memory.record_action(
-                    "preview_candidate_artifact_oversized",
-                    f"{name}: {declared / (1024 ** 2):.0f}MB exceeds the "
-                    f"{_MAX_CANDIDATE_ARTIFACT_BYTES // (1024 ** 2)}MB bound",
-                )
-            return None
+        #
+        # The bound is the receipt's alone. `candidate-open-next` is the real
+        # compiled site and grows with the site; refusing it by a fixed size
+        # would refuse a large website's preview for being large.
+        if name == _CANDIDATE_RECEIPT_ARTIFACT:
+            declared = int(match.get("size_in_bytes") or 0)
+            if declared > _MAX_CANDIDATE_RECEIPT_BYTES:
+                if self.memory is not None:
+                    self.memory.record_action(
+                        "preview_candidate_receipt_oversized",
+                        f"{name}: {declared / (1024 ** 2):.0f}MB exceeds the "
+                        f"{_MAX_CANDIDATE_RECEIPT_BYTES // (1024 ** 2)}MB bound",
+                    )
+                return None
         archive = destination
         try:
             opener = urllib.request.build_opener(_BrowserOwnedRedirects())
@@ -1143,8 +1152,23 @@ class SourceDeploymentService:
                 location = str(exc.headers.get("Location") or "")
             if not location.startswith("https://"):
                 return None
+            # A socket timeout is per read, so a stream that keeps trickling
+            # never trips it: on a degraded link this download ran for hours
+            # while the preview reported "building". The budget is wall-clock,
+            # and it is the caller's, so a slow link fails in the time a preview
+            # is allowed to take rather than in however long the bytes need.
+            started = time.monotonic()
             with urllib.request.urlopen(location, timeout=120) as response, archive.open("wb") as stream:
-                shutil.copyfileobj(response, stream, length=1024 * 1024)
+                while True:
+                    if time.monotonic() - started > _CANDIDATE_DOWNLOAD_SECONDS:
+                        raise TimeoutError(
+                            f"artifact {name} did not download within "
+                            f"{_CANDIDATE_DOWNLOAD_SECONDS}s"
+                        )
+                    chunk = response.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    stream.write(chunk)
         except (urllib.error.URLError, TimeoutError, OSError, ValueError):
             archive.unlink(missing_ok=True)
             return None
