@@ -2689,3 +2689,104 @@ def test_an_oversized_candidate_receipt_is_refused_before_it_is_downloaded(tmp_p
         assert not (tmp_path / "receipt.zip").exists()
     finally:
         service.close()
+
+
+def test_the_compiled_candidate_is_never_refused_for_being_large(tmp_path, monkeypatch):
+    """Only the receipt is one file. A site's compiled build grows with it.
+
+    Bounding both artifacts by one number would refuse a large website's
+    preview for being large, which is the opposite of what the bound is for.
+    """
+    service = source_deployment.SourceDeploymentService({
+        "deployment_pipeline": {"provider": "github"},
+        "site": {"clone_path": str(tmp_path), "repository": "weareheadless/tenant-site"},
+    })
+    monkeypatch.setattr(source_deployment, "github_api_token", lambda *args, **kwargs: "token")
+    monkeypatch.setattr(
+        service, "_github_json",
+        lambda *args, **kwargs: {"artifacts": [{
+            "id": 6, "name": source_deployment._CANDIDATE_BUILD_ARTIFACT,
+            "size_in_bytes": 900 * 1024 ** 2,
+        }]},
+    )
+    attempts = []
+
+    class Redirected:
+        def open(self, *args, **kwargs):
+            attempts.append(args)
+            raise source_deployment.urllib.error.HTTPError(
+                "u", 302, "Found", {"Location": "https://example.test/a.zip"}, None)
+
+    monkeypatch.setattr(
+        source_deployment.urllib.request, "build_opener",
+        lambda *args, **kwargs: Redirected(),
+    )
+    try:
+        service._download_candidate_artifact(
+            "weareheadless/tenant-site", 7,
+            source_deployment._CANDIDATE_BUILD_ARTIFACT, tmp_path / "build.zip",
+        )
+        # It tried to fetch it rather than refusing it by size.
+        assert attempts, "an oversized compiled candidate must still be fetched"
+    finally:
+        service.close()
+
+
+def test_a_trickling_artifact_download_is_bounded_by_wall_clock(tmp_path, monkeypatch):
+    """A per-read socket timeout never fires on a stream that keeps trickling.
+
+    GitHub's artifact CDN served this host at ~50KB/s while the rest of the
+    internet ran at 100MB/s, so a half-gigabyte artifact was hours of transfer
+    that the job reported as "building". The budget is wall-clock and belongs to
+    the transfer, not to the loop that checks between build steps.
+    """
+    service = source_deployment.SourceDeploymentService({
+        "deployment_pipeline": {"provider": "github"},
+        "site": {"clone_path": str(tmp_path), "repository": "weareheadless/tenant-site"},
+    })
+    monkeypatch.setattr(source_deployment, "github_api_token", lambda *args, **kwargs: "token")
+    monkeypatch.setattr(
+        service, "_github_json",
+        lambda *args, **kwargs: {"artifacts": [{
+            "id": 8, "name": source_deployment._CANDIDATE_BUILD_ARTIFACT,
+            "size_in_bytes": 10 * 1024 ** 2,
+        }]},
+    )
+
+    class Trickle:
+        """Always returns bytes, never finishes, never stalls a read."""
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def read(self, size=-1): return b"x" * 1024
+
+    monkeypatch.setattr(
+        source_deployment.urllib.request, "urlopen",
+        lambda *args, **kwargs: Trickle(),
+    )
+    # The redirect probe is the first call and expects an HTTPError to follow.
+    monkeypatch.setattr(
+        source_deployment.urllib.request, "build_opener",
+        lambda *args, **kwargs: type("O", (), {"open": lambda self, *a, **k: (_ for _ in ()).throw(
+            source_deployment.urllib.error.HTTPError(
+                "u", 302, "Found", {"Location": "https://example.test/a.zip"}, None))})(),
+    )
+    clock = {"t": 0.0}
+    monkeypatch.setattr(source_deployment.time, "monotonic", lambda: clock["t"])
+    monkeypatch.setattr(source_deployment.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
+    original = source_deployment._CANDIDATE_DOWNLOAD_SECONDS
+    monkeypatch.setattr(source_deployment, "_CANDIDATE_DOWNLOAD_SECONDS", 5)
+    try:
+        # Each read advances the clock, so the transfer must give up.
+        def read(size=-1):
+            clock["t"] += 1.0
+            return b"x" * 1024
+        Trickle.read = staticmethod(read)
+        result = service._download_candidate_artifact(
+            "weareheadless/tenant-site", 7,
+            source_deployment._CANDIDATE_BUILD_ARTIFACT, tmp_path / "build.zip",
+        )
+        assert result is None
+        assert not (tmp_path / "build.zip").exists()
+    finally:
+        monkeypatch.setattr(source_deployment, "_CANDIDATE_DOWNLOAD_SECONDS", original)
+        service.close()
