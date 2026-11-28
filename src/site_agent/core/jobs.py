@@ -32,13 +32,8 @@ from ..brain import article_research as brain_article_research
 from ..brain import digest as brain_digest
 from ..brain import dream as brain_dream
 from ..brain import inner_voice as brain_inner_voice
-from ..brain import report as brain_report
 from ..brain import self_model as brain_self_model
 from ..brain import social as brain_social
-from ..brain import seo as brain_seo
-from ..brain import seo_insights as brain_seo_insights
-from ..brain import seo_outcomes as brain_seo_outcomes
-from ..brain import monthly_seo_report as brain_monthly_seo_report
 from ..config import crawlseo_research_authority_selected
 from .article_routes import public_article_path
 from ..application.growth_workflow import (
@@ -1350,19 +1345,8 @@ def _digest(context: dict[str, Any]) -> None:
 
 
 def _seo_insight(context: dict[str, Any]) -> None:
-    """Write one owner-facing synthesis from the tenant's own SEO evidence."""
-    if producer_frozen(context["memory"]):
-        return
-    config = context.get("config") or {}
-    if crawlseo_research_authority_selected(config):
-        context["memory"].record_action("seo_insight", "skipped: CrawlSEO owns SEO recommendations for this site")
-        return
-    enabled = bool((config.get("seo") or {}).get("enabled") or (config.get("ga") or {}).get("enabled"))
-    if not enabled:
-        return
-    from ..brain.seo_insights import generate as generate_seo_insight
-
-    _with_persona(context, generate_seo_insight, "editorial")
+    """Retired with the local producer engine; CrawlSEO owns SEO recommendations."""
+    context["memory"].record_action("seo_insight", "skipped: CrawlSEO owns SEO recommendations for this site")
 
 
 def _ga_snapshot(context: dict[str, Any]) -> None:
@@ -1507,49 +1491,19 @@ def register_email_provisioning_job(
     return True
 
 
-def _strategist(context: dict[str, Any]) -> None:
-    from ..brain.strategist import run as strategist_run
-
-    _with_persona(context, strategist_run, "strategy")
-
-
-def _seo_research_cycle(context: dict[str, Any]) -> None:
-    if producer_frozen(context["memory"]):
-        return
-    if _crawlseo_authoritative(context.get("config") or {}):
-        context["memory"].record_action("seo_research_cycle", "skipped: CrawlSEO owns research for this site")
-        return
-    brain_seo.run(context)
-
-
-def _seo_site_report_cycle(context: dict[str, Any]) -> None:
-    if producer_frozen(context["memory"]):
-        return
-    if _crawlseo_authoritative(context.get("config") or {}):
-        context["memory"].record_action("seo_site_report_cycle", "skipped: CrawlSEO owns research reporting for this site")
-        return
-    brain_monthly_seo_report.run(context)
-
-
 def _article_research_cycle(context: dict[str, Any]) -> None:
-    if producer_frozen(context["memory"]):
-        return
-    if _crawlseo_authoritative(context.get("config") or {}):
-        context["memory"].record_action("article_research_cycle", "skipped: CrawlSEO owns article research for this site")
-        return
-    # Reconciliation culminates in a reader-facing article, so it needs the
-    # complete editorial/business context as well as the research evidence.
-    _with_persona(context, brain_article_research.reconcile, "article_research")
-    _mirror_article_drafts(context)
+    # Retired with the local producer engine. `growth_workflow` still names this
+    # entry point, so it stays as the single honest no-op rather than a second
+    # research path that can never run.
+    context["memory"].record_action(
+        "article_research_cycle", "skipped: CrawlSEO owns article research for this site",
+    )
 
 
 def _seo_outcomes_cycle(context: dict[str, Any]) -> None:
-    if producer_frozen(context["memory"]):
-        return
-    if _crawlseo_authoritative(context.get("config") or {}):
-        context["memory"].record_action("seo_outcomes", "skipped: CrawlSEO owns SEO outcome analysis for this site")
-        return
-    brain_seo_outcomes.run(context)
+    # Retired with the local producer engine; SEO outcomes now arrive as
+    # CrawlSEO actions through the shared pending path.
+    context["memory"].record_action("seo_outcomes", "skipped: CrawlSEO owns SEO outcome analysis for this site")
 
 
 def _has_recoverable_article_sync(memory: Memory) -> bool:
@@ -1592,9 +1546,17 @@ def _wake_persisted_job(scheduler: Scheduler, name: str) -> None:
 
 
 def register_growth_jobs(scheduler: Scheduler, config: dict[str, Any], context: dict[str, Any]) -> bool:
-    """Both runtime entry points consume this one production growth contract."""
+    """Both runtime entry points consume this one production growth contract.
+
+    Growth has exactly one producer: the CrawlSEO connector. The local
+    discovery, assessment and recommendation engine and its jobs
+    (growth_initial/growth_daily/growth_weekly/growth_monthly,
+    growth_article_sync, seo_outcomes) are retired. A tenant that is not mapped
+    to CrawlSEO gets no growth work at all, rather than a second engine, so
+    there is no per-tenant authority to fall back to and nothing to
+    reconcile between two producers.
+    """
     site = config.get("site") or {}
-    crawlseo_settings = (config.get("providers") or {}).get("crawlseo") or {}
     crawlseo_authoritative = _crawlseo_authoritative(config)
     if not (site.get("website_present") and (site.get("payload") or {}).get("enabled")):
         if crawlseo_authoritative:
@@ -1608,74 +1570,34 @@ def register_growth_jobs(scheduler: Scheduler, config: dict[str, Any], context: 
         context,
         overrides.get("email_provisioning", _JOB_DEFAULTS["email_provisioning"]),
     )
-    if producer_frozen(scheduler.memory) and not crawlseo_authoritative:
-        # The frozen pending path only reconciles existing exact delivery and
-        # Payload revision receipts; it never resumes legacy preparation runs.
+    if _seo_provisioning_enabled(config):
         scheduler.job(
-            "growth_pending",
-            overrides.get("growth_pending", {"every": "1h"}),
-            lambda: run_pending_growth(context, recover_interrupted_runs=True),
+            "seo_provisioning",
+            overrides.get("seo_provisioning", _JOB_DEFAULTS["seo_provisioning"]),
+            lambda: _seo_provisioning(context),
         )
-        if scheduler.memory.kv_get("next_run:growth_pending") is None:
-            scheduler.memory.kv_set("next_run:growth_pending", scheduler.clock())
-        if _seo_provisioning_enabled(config):
-            scheduler.job(
-                "seo_provisioning",
-                overrides.get("seo_provisioning", _JOB_DEFAULTS["seo_provisioning"]),
-                lambda: _seo_provisioning(context),
+        if scheduler.memory.kv_get("next_run:seo_provisioning") is None:
+            scheduler.memory.kv_set(
+                "next_run:seo_provisioning",
+                compute_next(scheduler.jobs[-1][1], scheduler.clock(), timezone_name=scheduler.timezone_name),
             )
-            if scheduler.memory.kv_get("next_run:seo_provisioning") is None:
-                scheduler.memory.kv_set(
-                    "next_run:seo_provisioning",
-                    compute_next(scheduler.jobs[-1][1], scheduler.clock(), timezone_name=scheduler.timezone_name),
-                )
-        return True
     growth_policy = config.get("growth") or {}
     if growth_policy.get("enabled", True) is False:
         return True  # Email bootstrap remains operational when Growth is explicitly paused.
-    schedules = {"growth_pending": {"every": "1h"}} if crawlseo_authoritative else {
-        "growth_initial": {"every": "daily", "at": "07:00"},
-        "growth_daily": {"every": "daily", "at": "07:30"},
-        "growth_weekly": {"every": "weekly", "weekday": "monday", "at": "08:30"},
-        "growth_monthly": {"every": "monthly", "day": 1, "at": "09:00"},
-        "growth_pending": {"every": "1h"},
-    }
-    if not crawlseo_authoritative:
-        schedules["growth_article_sync"] = {"every": "1h"}
-    for name, spec in schedules.items():
-        if name == "growth_pending":
-            # Scheduled tenant execution owns scheduler.lock; only this
-            # exclusive path may reclaim a lease left by a dead API process.
-            operation = lambda: run_pending_growth(context, recover_interrupted_runs=True)
-        elif name == "growth_article_sync":
-            operation = lambda: _mirror_article_drafts(context)
-        else:
-            trigger = name.removeprefix("growth_")
-            operation = lambda trigger=trigger: run_growth_cycle(context, trigger=trigger)
-        scheduler.job(name, overrides.get(name, spec), operation)
-        # Run initial review and reconciliation once on activation; subsequent
-        # strategy work follows its real calendar slot without catch-up runs.
-        if scheduler.memory.kv_get(f"next_run:{name}") is None:
-            next_run = scheduler.clock() if name in {"growth_initial", "growth_pending", "growth_article_sync"} else compute_next(scheduler.jobs[-1][1], scheduler.clock(), timezone_name=scheduler.timezone_name)
-            scheduler.memory.kv_set(f"next_run:{name}", next_run)
-        if name == "growth_pending" and (
-            has_recoverable_growth_replay(scheduler.memory)
-            or has_recoverable_historical_noop(scheduler.memory)
-        ):
-            _wake_persisted_job(scheduler, name)
-        elif name == "growth_article_sync" and _has_recoverable_article_sync(scheduler.memory):
-            _wake_persisted_job(scheduler, name)
-    # These are independent maintenance/measurement operations, not competing
-    # recommendation producers. Inventory failure must not stop either one.
-    maintenance = []
-    if _seo_provisioning_enabled(config) and not crawlseo_authoritative:
-        maintenance.append(("seo_provisioning", {"every": "6h"}, lambda: _seo_provisioning(context)))
-    if context.get("llm") is not None and not crawlseo_authoritative:
-        maintenance.append(("seo_outcomes", {"every": "daily", "at": "13:00"}, lambda: _with_persona(context, _seo_outcomes_cycle, "seo_outcomes")))
-    for name, spec, operation in maintenance:
-        scheduler.job(name, overrides.get(name, spec), operation)
-        if scheduler.memory.kv_get(f"next_run:{name}") is None:
-            scheduler.memory.kv_set(f"next_run:{name}", compute_next(scheduler.jobs[-1][1], scheduler.clock(), timezone_name=scheduler.timezone_name))
+    # The connector's own actions wake this shared reconciliation path; it is
+    # the only scheduled Growth job.
+    scheduler.job(
+        "growth_pending",
+        overrides.get("growth_pending", {"every": "1h"}),
+        lambda: run_pending_growth(context, recover_interrupted_runs=True),
+    )
+    if scheduler.memory.kv_get("next_run:growth_pending") is None:
+        scheduler.memory.kv_set("next_run:growth_pending", scheduler.clock())
+    if (
+        has_recoverable_growth_replay(scheduler.memory)
+        or has_recoverable_historical_noop(scheduler.memory)
+    ):
+        _wake_persisted_job(scheduler, "growth_pending")
     return True
 
 
@@ -1689,6 +1611,10 @@ def register_jobs(scheduler: Scheduler, config: dict[str, Any], context: dict[st
     """
     if register_growth_jobs(scheduler, config, context):
         return
+    # The Growth gate above decides growth work, and nothing else. Mail and SEO
+    # reconciliation are provisioning obligations of every registered site, so a
+    # tenant that is not (yet) a launched Payload site still gets them; returning
+    # here used to leave a live site with no mailbox reconciler at all.
     frozen = producer_frozen(scheduler.memory)
     settings = config.get("scheduler") or {}
     if not isinstance(settings, dict):
@@ -1697,34 +1623,15 @@ def register_jobs(scheduler: Scheduler, config: dict[str, Any], context: dict[st
     register_email_provisioning_job(
         scheduler, config, context, schedule.get("email_provisioning", _JOB_DEFAULTS["email_provisioning"])
     )
-    if not bool(settings.get("enabled", False)):
-        return
-    if not frozen:
-        scheduler.job(
-            "growth_reconciler",
-            schedule.get("growth_reconciler", _JOB_DEFAULTS["growth_reconciler"]),
-            lambda: run_growth_reconciler(context),
-        )
-    sources = (_effective_source_config(context).get("sources") or {})
-    has_sources = bool(sources.get("subreddits") or sources.get("rss_feeds") or sources.get("community_feeds"))
-    if has_sources:
-        scheduler.job("digest", schedule.get("digest", {"every": "weekly", "weekday": "monday", "at": "08:00"}), lambda: _digest(context))
-    if context.get("llm") and (has_sources or bool(settings.get("learning_enabled", False))):
-        scheduler.job("learn", schedule.get("learn", {"every": "weekly", "weekday": "monday", "at": "08:20"}), lambda: _with_persona(context, brain_digest.learn, "research"))
-    crawlseo_settings = (config.get("providers") or {}).get("crawlseo") or {}
-    crawlseo_authoritative = _crawlseo_authoritative(config)
-    article_research_enabled = bool(((config.get("seo") or {}).get("article_research") or {}).get("enabled", False)) and not crawlseo_authoritative
     seo_config = config.get("seo") if isinstance(config.get("seo"), dict) else {}
     seo_enabled = bool(seo_config.get("enabled") or (config.get("ga") or {}).get("enabled"))
-    if _seo_provisioning_enabled(config) and not crawlseo_authoritative:
+    if _seo_provisioning_enabled(config):
         scheduler.job(
             "seo_provisioning",
             schedule.get("seo_provisioning", {"every": "6h"}),
             lambda: _seo_provisioning(context),
         )
-    if context.get("payload_gateway") is not None and not crawlseo_authoritative:
-        _mirror_article_drafts(context)
-    if seo_enabled and not crawlseo_authoritative:
+    if seo_enabled:
         scheduler.job(
             "ga_snapshot",
             schedule.get("ga_snapshot", {"every": "daily", "at": "11:00"}),
@@ -1735,35 +1642,16 @@ def register_jobs(scheduler: Scheduler, config: dict[str, Any], context: dict[st
             schedule.get("seo_snapshot", {"every": "daily", "at": "11:30"}),
             lambda: _seo_snapshot(context),
         )
-    if context.get("llm") and not crawlseo_authoritative and (
-        bool((config.get("editorial") or {}).get("enabled", False)) or article_research_enabled
-    ):
-        scheduler.job("article", schedule.get("article", {"every": "weekly", "weekday": "tuesday", "at": "09:00"}), lambda: _article(context))
-    if context.get("llm") and seo_enabled and not crawlseo_authoritative and not frozen:
-        scheduler.job(
-            "seo_insight",
-            schedule.get("seo_insight", {"every": 7}),
-            lambda: _seo_insight(context),
-        )
-    if context.get("llm") and not frozen and article_research_enabled and context.get("crawlseo_service"):
-        # Selection and reconciliation are two stages of one paid flow: the
-        # weekly article job requests the overview, this daily job adopts the
-        # result, requests one SERP, and drafts.
-        scheduler.job(
-            "article_research_cycle",
-            schedule.get("article_research_cycle", {"every": "daily", "at": "13:30"}),
-            lambda: _article_research_cycle(context),
-        )
-    if seo_enabled and not crawlseo_authoritative and not frozen:
-        scheduler.job(
-            "seo_outcomes",
-            schedule.get("seo_outcomes", _JOB_DEFAULTS["seo_outcomes"]),
-            lambda: _seo_outcomes_cycle(context),
-        )
-    if context.get("llm") and bool(settings.get("weekly_report", False)):
-        scheduler.job("weekly_report", schedule.get("weekly_report", {"every": "weekly", "weekday": "monday", "at": "09:00"}), lambda: _with_persona(context, brain_report.weekly_report, "strategy"))
-    scheduler.job("health_check", schedule.get("health_check", {"every": "daily", "at": "12:00"}), lambda: maintenance.health_check(context))
-    scheduler.job("reindex_memory", schedule.get("reindex_memory", {"every": "daily", "at": "03:30"}), lambda: _reindex_memory(context))
+    if not bool(settings.get("enabled", False)):
+        scheduler.job("health_check", schedule.get("health_check", {"every": "daily", "at": "12:00"}), lambda: maintenance.health_check(context))
+        scheduler.job("reindex_memory", schedule.get("reindex_memory", {"every": "daily", "at": "03:30"}), lambda: _reindex_memory(context))
+        return
+    sources = (_effective_source_config(context).get("sources") or {})
+    has_sources = bool(sources.get("subreddits") or sources.get("rss_feeds") or sources.get("community_feeds"))
+    if has_sources:
+        scheduler.job("digest", schedule.get("digest", {"every": "weekly", "weekday": "monday", "at": "08:00"}), lambda: _digest(context))
+    if context.get("llm") and (has_sources or bool(settings.get("learning_enabled", False))):
+        scheduler.job("learn", schedule.get("learn", {"every": "weekly", "weekday": "monday", "at": "08:20"}), lambda: _with_persona(context, brain_digest.learn, "research"))
 
 
 def _social_post(context: dict[str, Any]) -> None:
@@ -1806,20 +1694,13 @@ def register_builtin(scheduler: Scheduler, config: dict[str, Any], context: dict
     register_email_provisioning_job(scheduler, config, context, _spec(config, "email_provisioning"))
     frozen = producer_frozen(scheduler.memory)
     scheduler.job("heartbeat", _spec(config, "heartbeat"), lambda: _heartbeat(context))
-    if not _crawlseo_authoritative(config) and not frozen:
-        scheduler.job("growth_reconciler", _spec(config, "growth_reconciler"), lambda: run_growth_reconciler(context))
     scheduler.job("health_check", _spec(config, "health_check"), lambda: maintenance.health_check(context))
     sources = (_effective_source_config(context).get("sources") or {})
     if sources.get("subreddits") or sources.get("rss_feeds") or sources.get("community_feeds"):
         scheduler.job("digest", _spec(config, "digest"), lambda: _digest(context))
     if context.get("llm"):
         scheduler.job("learn", _spec(config, "learn"), lambda: _with_persona(context, brain_digest.learn, "research"))
-        scheduler.job(
-            "weekly_report", _spec(config, "weekly_report"), lambda: _with_persona(context, brain_report.weekly_report, "strategy")
-        )
-        scheduler.job("article", _spec(config, "article"), lambda: _article(context))
         scheduler.job("reflect", _spec(config, "reflect"), lambda: _with_persona(context, reflect_job))
-        scheduler.job("strategist", _spec(config, "strategist"), lambda: _strategist(context))
         social_config = config.get("social") or {}
         if social_config.get("enabled") and context.get("social_post_service"):
             scheduler.job("social_post", _spec(config, "social_post"), lambda: _social_post(context))
@@ -1833,22 +1714,10 @@ def register_builtin(scheduler: Scheduler, config: dict[str, Any], context: dict
         scheduler.job("compact", _spec(config, "compact"), lambda: maintenance.compact_memory(context))
     scheduler.job("ga_snapshot", _spec(config, "ga_snapshot"), lambda: _ga_snapshot(context))
     scheduler.job("seo_snapshot", _spec(config, "seo_snapshot"), lambda: _seo_snapshot(context))
-    crawlseo_settings = (config.get("providers") or {}).get("crawlseo") or {}
-    crawlseo_authoritative = _crawlseo_authoritative(config)
-    if context.get("llm") and not crawlseo_authoritative and not frozen:
-        scheduler.job("seo_insight", _spec(config, "seo_insight"), lambda: _seo_insight(context))
-    research_config = ((config.get("seo") or {}).get("research") or {})
-    site_report_config = ((config.get("seo") or {}).get("site_report") or {})
-    article_research_config = ((config.get("seo") or {}).get("article_research") or {})
-    if not frozen and not crawlseo_authoritative and site_report_config.get("enabled") and context.get("crawlseo_service"):
-        scheduler.job("seo_site_report_cycle", _spec(config, "seo_site_report_cycle"), lambda: _seo_site_report_cycle(context))
-    if not frozen and not crawlseo_authoritative and article_research_config.get("enabled") and context.get("crawlseo_service"):
-        scheduler.job("article_research_cycle", _spec(config, "article_research_cycle"), lambda: _article_research_cycle(context))
-    if not frozen and not crawlseo_authoritative and research_config.get("enabled") and context.get("crawlseo_service"):
-        scheduler.job("seo_research_cycle", _spec(config, "seo_research_cycle"), lambda: _seo_research_cycle(context))
-    if not frozen and not crawlseo_authoritative and (research_config.get("enabled") or site_report_config.get("enabled") or article_research_config.get("enabled") or bool((config.get("seo") or {}).get("enabled") or (config.get("ga") or {}).get("enabled"))):
-        scheduler.job("seo_outcomes", _spec(config, "seo_outcomes"), lambda: _seo_outcomes_cycle(context))
-    if _seo_provisioning_enabled(config) and not crawlseo_authoritative:
+    # CrawlSEO is the only research authority, so the local research,
+    # article-research and site-report producers below are retired rather than
+    # registered behind a flag that no tenant can satisfy.
+    if _seo_provisioning_enabled(config):
         scheduler.job("seo_provisioning", _spec(config, "seo_provisioning"), lambda: _seo_provisioning(context))
     scheduler.job("reindex_memory", _spec(config, "reindex_memory"), lambda: _reindex_memory(context))
     scheduler.job("backup", _spec(config, "backup"), lambda: maintenance.backup_data(context))

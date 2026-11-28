@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from site_agent.application import growth_workflow
-from site_agent.brain import article_research, growth, monthly_seo_report, seo, seo_insights, seo_outcomes
+from site_agent.brain import article_research, growth, seo
 from site_agent.core.jobs import register_growth_jobs, register_jobs
 from site_agent.core.memory import Memory
 from site_agent.core.research_authority import PRODUCER_FREEZE_KEY, producer_frozen
@@ -96,9 +96,6 @@ def test_frozen_growth_paths_and_brain_entrypoints_stop_before_provider_work(tmp
             lambda: seo.run(context),
             lambda: article_research.select_and_request(context),
             lambda: article_research.reconcile(context),
-            lambda: monthly_seo_report.run(context),
-            lambda: seo_outcomes.run(context),
-            lambda: seo_insights.generate(context),
         ):
             with pytest.raises(RuntimeError, match="frozen"):
                 operation()

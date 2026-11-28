@@ -146,8 +146,17 @@ def _updated_config(config: Mapping[str, Any], request: Mapping[str, str]) -> di
     if current.get("token_env") == request["connectorTokenEnv"]:
         raise CrawlSEOConfigurationCutoverError("managed connector token must be separate from the existing MCP token")
     provider = dict((config.get("providers") or {}).get("crawlseo") or {})
+    # State the authority the runtime will report, not a stale copy. The value
+    # is derived (a mapped tenant is always CrawlSEO-authoritative), so writing
+    # the derived value keeps the file and the reloaded settings equal instead
+    # of leaving a `local` remnant the reload then disagrees with.
+    provider["research_authority"] = "crawlseo"
     if provider.get("connector_token_env") == request["connectorTokenEnv"]:
-        return dict(config)
+        updated = dict(config)
+        providers = dict(config.get("providers") or {})
+        providers["crawlseo"] = provider
+        updated["providers"] = providers
+        return updated
     provider["connector_token_env"] = request["connectorTokenEnv"]
     updated = dict(config)
     providers = dict(config.get("providers") or {})
@@ -308,7 +317,7 @@ def build_connector_configuration(
             "connector_token_env": {"before": before.get("connector_token_env") or "", "after": after["connector_token_env"]},
         },
         "binding": binding,
-        "researchAuthority": after.get("research_authority") or "local",
+        "researchAuthority": after.get("research_authority") or "crawlseo",
         "authorityChanged": False,
         "paidOperationsAllowed": False,
         "wouldPersist": request["mode"] == "apply",
@@ -452,7 +461,10 @@ def apply_connector_configuration(
             "connectorUrl": request["connectorUrl"],
             "connectorTokenEnv": request["connectorTokenEnv"],
             "reason": request["reason"],
-            "researchAuthority": (updated.get("providers") or {}).get("crawlseo", {}).get("research_authority") or "local",
+            # CrawlSEO is the only research authority, so the connector
+            # configuration does not change it. Record the persisted value,
+            # which is what the reload below must reproduce.
+            "researchAuthority": (updated.get("providers") or {}).get("crawlseo", {}).get("research_authority") or "crawlseo",
             "localInventoryHash": local_inventory_hash,
             "binding": binding,
         }

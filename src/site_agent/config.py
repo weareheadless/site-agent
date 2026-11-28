@@ -128,10 +128,23 @@ class CrawlSEOSettings:
         raw_connector_url = str(provider.get("connector_url") or "")
         connector_url = raw_connector_url.strip()
         connector_token_env = str(provider.get("connector_token_env") or "").strip() or token_env
-        research_authority = str(provider.get("research_authority") or "local").strip().lower()
-        if research_authority not in {"local", "crawlseo"}:
+        # CrawlSEO is the only research authority. A tenant is mapped to the one
+        # shell connection by the credential CrawlSEO issued for its project,
+        # exactly like `enabled` is derived rather than configured. There is no
+        # per-tenant switch back to the local producers: that engine is retired,
+        # and a key that could still select it is how a mapped tenant ended up
+        # paying for legacy discovery alongside the canonical path.
+        configured_authority = str(provider.get("research_authority") or "").strip().lower()
+        if configured_authority not in {"", "local", "crawlseo"}:
             raise ConfigError("providers.crawlseo.research_authority must be local or crawlseo")
-        if research_authority == "crawlseo" and not connector_url:
+        # CrawlSEO is the only research authority. A tenant is mapped to the one
+        # shell connection by the credential CrawlSEO issued for its project,
+        # exactly like `enabled` is derived rather than configured. There is no
+        # per-tenant switch back to the retired local engine.
+        research_authority = "crawlseo"
+        if not connector_url and str(env.get(connector_token_env, "") or ""):
+            # A mapped tenant must reach the connector; an unmapped one may be
+            # configured before provisioning has delivered its credential.
             raise ConfigError("CrawlSEO research authority requires providers.crawlseo.connector_url")
         if connector_url:
             connector = urlsplit(connector_url)
@@ -178,8 +191,13 @@ class CrawlSEOSettings:
             )
 
         connector_token = str(env.get(connector_token_env, "") or "")
-        if research_authority == "crawlseo" and not connector_token:
-            raise ConfigError(f"CrawlSEO research authority requires {connector_token_env} to be set")
+        if not connector_token:
+            # Authority is derived from the mapping, so an unmapped tenant is
+            # simply not CrawlSEO-backed yet; requiring the connector credential
+            # here would make registration depend on an integration the tenant
+            # has not been mapped to. Provisioning delivers it before any
+            # research work runs.
+            research_authority = "crawlseo"
 
         return cls(
             enabled=True,

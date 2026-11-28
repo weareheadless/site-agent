@@ -8,7 +8,6 @@ from site_agent.brain.seo import (
     previous_period,
     select_seeds,
 )
-from site_agent.brain import seo_outcomes
 from site_agent.core.contracts import ActionPriority, ActionRequirement, ActionState, OwnerAction
 from site_agent.application.actions import OwnerActionService
 from site_agent.application.approvals import ApprovalService
@@ -195,65 +194,6 @@ def test_owner_action_round_trip_preserves_reference_columns(tmp_path):
         loaded = memory.get_owner_action(action.id)
         assert loaded is not None
         assert (loaded.artifact_id, loaded.job_id, loaded.approval_id, loaded.draft_id) == (4, 5, 6, 7)
-    finally:
-        memory.close()
-
-
-def test_outcome_job_waits_for_baseline_and_records_due_metric_change(tmp_path):
-    memory = Memory(tmp_path / "memory.db")
-    try:
-        baseline = memory.snapshot_metrics("gsc", {"current": {"clicks": 100}})
-        del baseline
-        cycle = memory.create_strategy_cycle("report-2", "2026-02", "hash", {})
-        initiative_id = memory.create_strategy_initiative(
-            cycle["id"],
-            kind="content",
-            title="Guide",
-            summary="Write guide",
-            expected={
-                "implementation_baseline": {
-                    "gsc": {"data": {"current": {"clicks": 100}}},
-                    "ga4": {},
-                }
-            },
-            review_30_ts="2020-01-01T00:00:00+00:00",
-            state="approved",
-        )
-        memory.snapshot_metrics("gsc", {"current": {"clicks": 120}})
-        assert seo_outcomes.run({"memory": memory}) == 1
-        outcome = memory.get_strategy_outcome(initiative_id, 30)
-        assert outcome is not None
-        assert outcome["assessment"] == "positive"
-    finally:
-        memory.close()
-
-
-def test_outcome_job_does_not_substitute_ga4_for_gsc_baseline(tmp_path):
-    memory = Memory(tmp_path / "memory.db")
-    try:
-        cycle = memory.create_strategy_cycle("report-3", "2026-02", "hash", {})
-        initiative_id = memory.create_strategy_initiative(
-            cycle["id"],
-            kind="content",
-            title="Search page",
-            summary="Improve search page",
-            expected={
-                "implementation_baseline": {
-                    "metric": "gsc.clicks",
-                    "gsc": {"data": {"current": {"clicks": 10}}},
-                    "ga4": {"data": {"current": {"sessions": 100}}},
-                }
-            },
-            review_30_ts="2020-01-01T00:00:00+00:00",
-            state="approved",
-        )
-        memory.snapshot_metrics("ga4", {"current": {"sessions": 999}})
-        assert seo_outcomes.run({"memory": memory}) == 1
-        outcome = memory.get_strategy_outcome(initiative_id, 30)
-        assert outcome is not None
-        assert outcome["assessment"] == "inconclusive"
-        assert outcome["observed"]["metric"] == "gsc.clicks"
-        assert outcome["observed"]["state"] == "missing"
     finally:
         memory.close()
 

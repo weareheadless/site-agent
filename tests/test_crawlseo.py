@@ -70,10 +70,12 @@ def test_crawlseo_shell_defaults_are_shared_and_mapping_comes_from_the_credentia
         "url": "https://crawlseo.helloada.app/mcp",
         "connector_url": "https://crawlseo.helloada.app/crawlseo/api/connector/v1",
         "connector_token_env": "CRAWLSEO_CONNECTOR_TOKEN",
-        "research_authority": "local",
         "timeout_seconds": 30,
         "max_response_bytes": 2097152,
     }
+    # CrawlSEO is the only research authority, so the shell states no authority
+    # and no tenant may select the retired local producers.
+    assert "research_authority" not in config["providers"]["crawlseo"]
     unmapped = CrawlSEOSettings.from_config(config, env={})
     assert unmapped.enabled is False
     assert CrawlSEOClient.from_config(config, env={}) is None
@@ -108,6 +110,7 @@ def test_crawlseo_shell_defaults_are_shared_and_mapping_comes_from_the_credentia
         "providers": {
             "crawlseo": {
                 "url": "https://crawlseo.example/mcp",
+                "connector_url": "https://crawlseo.example/api/connector/v1",
                 "timeout_seconds": 4,
                 "max_response_bytes": 1024,
             }

@@ -651,7 +651,13 @@ def test_crawlseo_authority_quarantines_discovery_but_preserves_exact_legacy_wor
     memory.close()
 
 
-def test_growth_scheduler_uses_tenant_timezone_and_registers_outcomes_independently(tmp_path):
+def test_growth_scheduler_registers_only_the_crawlseo_pending_path(tmp_path):
+    """A tenant with no CrawlSEO config gets no local growth producers at all.
+
+    CrawlSEO is the only research authority, so there is nothing to fall back
+    to: the legacy discovery/recommendation jobs are not a second engine that
+    waits for a mapping, they are retired.
+    """
     memory = Memory(tmp_path / "memory.db")
     scheduler = Scheduler(
         memory,
@@ -670,9 +676,10 @@ def test_growth_scheduler_uses_tenant_timezone_and_registers_outcomes_independen
     register_builtin(scheduler, config, context)
     names = {name for name, _spec, _fn in scheduler.jobs}
 
-    assert "growth_reconciler" in names
-    assert "seo_research_cycle" in names
-    assert "seo_outcomes" in names
+    assert not names.intersection({
+        "growth_reconciler", "seo_research_cycle", "seo_outcomes", "seo_insight",
+        "seo_site_report_cycle", "article_research_cycle", "weekly_report", "strategist", "article",
+    })
     assert scheduler.timezone_name == "Europe/Paris"
     memory.close()
 
@@ -695,7 +702,7 @@ def test_growth_scheduler_removes_duplicate_research_producers_under_crawlseo_au
     assert not names.intersection({"growth_initial", "growth_daily", "growth_weekly", "growth_monthly"})
     assert "growth_article_sync" not in names
     assert not names.intersection({"seo_insight", "seo_outcomes", "seo_research_cycle", "seo_site_report_cycle",
-        "article_research_cycle", "seo_provisioning"})
+        "article_research_cycle", "weekly_report"})
     assert "growth_reconciler" not in names
     memory.close()
 
