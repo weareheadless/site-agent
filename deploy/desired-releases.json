@@ -39,11 +39,8 @@
       "sharedRuntimeFingerprint": "fc48b8a28d40f2aae67098457a8b722e0d638111e3fc4d1ba4a5ee9eb2a94e28"
     },
     "weareheadless": {
-      "id": "rel-20261128163712-3bbbc3d3",
-      "initializeSchema": {
-        "migrationHead": "8c1d0eb06deb0b1488570afeba0a79b4f598325d76ff5a4c16d076e924165c5f"
-      },
-      "sha": "8f8ce456945013c662fb86bb337b99806d279973"
+      "id": "rel-20261128174057-cf2e4644",
+      "sha": "436a7addb8d32b3bde857c3b8a8108357a8fa65d"
     }
   },
   "schema": 1
