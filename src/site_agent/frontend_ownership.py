@@ -72,6 +72,7 @@ PLATFORM_PROTECTED_PATHS: tuple[str, ...] = (
     # The shared HelloAda bridge and runtime, including every file the
     # shared-runtime release copies into a tenant build.
     "mailflare-bindings.ts", "mailflare-booking-service.ts", "mailflare-owner-gate.ts",
+    "mailflare-owner-identity.ts",
     "mailflare-payload-migration.ts", "mailflare-provisioning.ts", "mailflare-runtime.ts",
     "src/lib/atelier",
     "src/lib/assistant-client.ts", "src/lib/assistant-config.ts", "src/lib/assistant-context.ts", "src/lib/assistant-prompt.ts",
