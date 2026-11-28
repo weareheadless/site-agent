@@ -545,21 +545,46 @@ def main() -> int:
             )
             if ancestry.returncode:
                 raise ValueError("API source SHA is not an ancestor of official main")
-            api_source = snapshot_api_source(mirror, args.root, api_request["sha"])
-            api_tool = snapshot / "scripts" / "deploy-site-agent-api.py"
-            if not api_tool.is_file():
-                raise RuntimeError("control snapshot does not contain the API deployment contract")
-            print(f"[queue] API release={api_request['id']} source={api_request['sha']}", flush=True)
-            code = subprocess.run(
-                [sys.executable, str(api_tool), "--source-dir", str(api_source),
-                 "--source-sha", api_request["sha"], "--release-id", api_request["id"],
-                 "--root", str(args.root), "--python", sys.executable],
-                env={**environment, "HELLOADA_PIPELINE_SHA": sha},
-            ).returncode
-            failures += int(code != 0)
-            if code:
-                print("[queue] API release failed; customer releases are held", flush=True)
-                return 1
+            # A finished release ID is terminal, exactly like the HelloAda app
+            # release below. Without this check the queue rebuilt and redeployed
+            # the same successful API release on every timer pass, which took
+            # the queue lock for the whole build and starved tenant releases.
+            api_run = args.root / "runs" / "api" / api_request["id"]
+            api_receipt = api_run / "receipt.json"
+            if api_run.is_symlink() or (api_run.exists() and not api_receipt.is_file()):
+                print(f"[queue] API release {api_request['id']} has no terminal receipt; commit a new release ID",
+                      flush=True)
+                failures += 1
+                api_current = None
+            elif api_receipt.is_file():
+                result = json.loads(api_receipt.read_text(encoding="utf-8"))
+                if result.get("sourceSha") != api_request["sha"] or result.get("releaseId") != api_request["id"]:
+                    raise ValueError("API release ID was reused for different source")
+                api_current = result.get("status") in {"deployed", "verified"}
+                failures += int(not api_current)
+                if not api_current:
+                    print(f"[queue] API release {api_request['id']} is terminal "
+                          f"({result.get('status')}); commit a new release ID", flush=True)
+            else:
+                api_current = False
+            if api_current:
+                pass
+            else:
+                api_source = snapshot_api_source(mirror, args.root, api_request["sha"])
+                api_tool = snapshot / "scripts" / "deploy-site-agent-api.py"
+                if not api_tool.is_file():
+                    raise RuntimeError("control snapshot does not contain the API deployment contract")
+                print(f"[queue] API release={api_request['id']} source={api_request['sha']}", flush=True)
+                code = subprocess.run(
+                    [sys.executable, str(api_tool), "--source-dir", str(api_source),
+                     "--source-sha", api_request["sha"], "--release-id", api_request["id"],
+                     "--root", str(args.root), "--python", sys.executable],
+                    env={**environment, "HELLOADA_PIPELINE_SHA": sha},
+                ).returncode
+                failures += int(code != 0)
+                if code:
+                    print("[queue] API release failed; customer releases are held", flush=True)
+                    return 1
         if app_request:
             app_repository = str(app_config.get("repository") or "")
             expected_repository = "git@github.com:weareheadless/helloada.git"
