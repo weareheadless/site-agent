@@ -98,6 +98,11 @@ _PREVIEW_ADDRESS_RETRY_SECONDS = 600
 # `application/source_deployment.py` and `templates/next-payload/.github`.
 _CANDIDATE_BUILD_EVENT = "helloada-candidate"
 _CANDIDATE_BUILD_ARTIFACT = "candidate-open-next"
+# A candidate receipt is one JSON file. The compiled candidate is the other
+# artifact and is bounded by what a build can produce; a receipt anywhere near
+# this bound means the repository uploaded its whole release tree under that
+# name, which is a download a preview cannot afford to wait for.
+_MAX_CANDIDATE_ARTIFACT_BYTES = 64 * 1024 ** 2
 _CANDIDATE_RECEIPT_ARTIFACT = "candidate-receipt"
 # A compiled candidate is a complete application, so it is served at its own
 # signed origin (application/preview_host.py) instead of a route inside the
@@ -1106,6 +1111,20 @@ class SourceDeploymentService:
         match = next((item for item in artifacts
                       if isinstance(item, Mapping) and str(item.get("name") or "") == name), None)
         if match is None or not match.get("id"):
+            return None
+        # A receipt is one JSON file. A repository whose workflow uploads its
+        # whole release tree under this name produces a candidate-sized
+        # artifact, and downloading it at a runner's link speed is what a
+        # preview "loading forever" actually is. Refuse it by size instead, so
+        # the reason is immediate and the message can name the cause.
+        declared = int(match.get("size_in_bytes") or 0)
+        if declared > _MAX_CANDIDATE_ARTIFACT_BYTES:
+            if self.memory is not None:
+                self.memory.record_action(
+                    "preview_candidate_artifact_oversized",
+                    f"{name}: {declared / (1024 ** 2):.0f}MB exceeds the "
+                    f"{_MAX_CANDIDATE_ARTIFACT_BYTES // (1024 ** 2)}MB bound",
+                )
             return None
         archive = destination
         try:

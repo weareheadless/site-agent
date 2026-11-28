@@ -2650,3 +2650,42 @@ def test_a_publish_failed_draft_still_renders_the_candidate_the_owner_approved(t
         service.close()
         memory.close()
 
+
+
+def test_an_oversized_candidate_receipt_is_refused_before_it_is_downloaded(tmp_path, monkeypatch):
+    """A receipt is one JSON file; a candidate-sized one is the whole tree.
+
+    A repository whose release-build workflow uploaded `runner.temp/releases`
+    under the receipt name produced a half-gigabyte artifact containing the
+    compiled candidate again. Every preview downloaded all of it at the
+    runner's link speed before reading the one small file it wanted, which the
+    owner experiences as a preview that never finishes loading. The size is
+    declared by the API, so the honest answer is immediate.
+    """
+    service = source_deployment.SourceDeploymentService({
+        "deployment_pipeline": {"provider": "github"},
+        "site": {"clone_path": str(tmp_path), "repository": "weareheadless/tenant-site"},
+    })
+    monkeypatch.setattr(source_deployment, "github_api_token", lambda *args, **kwargs: "token")
+    monkeypatch.setattr(
+        service, "_github_json",
+        lambda *args, **kwargs: {"artifacts": [{
+            "id": 5, "name": source_deployment._CANDIDATE_RECEIPT_ARTIFACT,
+            "size_in_bytes": 532_064_331,
+        }]},
+    )
+    downloaded = []
+    monkeypatch.setattr(
+        source_deployment.urllib.request, "urlopen",
+        lambda *args, **kwargs: downloaded.append(args) or (_ for _ in ()).throw(AssertionError("downloaded")),
+    )
+    try:
+        result = service._download_candidate_artifact(
+            "weareheadless/tenant-site", 7,
+            source_deployment._CANDIDATE_RECEIPT_ARTIFACT, tmp_path / "receipt.zip",
+        )
+        assert result is None
+        assert downloaded == []
+        assert not (tmp_path / "receipt.zip").exists()
+    finally:
+        service.close()

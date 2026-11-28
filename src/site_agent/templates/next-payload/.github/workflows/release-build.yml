@@ -109,6 +109,13 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: candidate-receipt
-          path: ${{ runner.temp }}/releases
-          if-no-files-found: ignore
+          # The receipt alone. The host reads one JSON file from this artifact
+          # to learn which commit was compiled; uploading the whole releases
+          # tree put the compiled candidate and its build cache in here too -
+          # half a gigabyte of duplicate - and every preview then downloaded
+          # all of it, at the runner's link speed, before it could look at the
+          # small artifact it actually wanted. The compiled candidate is
+          # `candidate-open-next`; this is only the record that it exists.
+          path: ${{ runner.temp }}/releases/runs/**/receipt.json
+          if-no-files-found: error
           retention-days: 3
