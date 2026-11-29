@@ -173,6 +173,16 @@ async function registerTenantBookingOwner(
   await database.prepare(
     "INSERT OR IGNORE INTO helloada_booking_settings (user_id, enabled, time_zone, weekly_availability, max_concurrent_appointments, minimum_notice_hours, booking_window_days, revision, updated_at) VALUES (?, 0, ?, '[]', 1, 24, 60, 1, ?)",
   ).bind(userId, bookingTimeZone.trim(), now).run()
+  // A row that predates the registered zone is empty, so the insert above is a
+  // no-op for every existing tenant. Adopt the registered zone once, for a row
+  // that has none: the defaults trigger then enables it. An owner who set their
+  // own zone is never overwritten.
+  const zone = bookingTimeZone.trim()
+  if (zone) {
+    await database.prepare(
+      "UPDATE helloada_booking_settings SET time_zone = ? WHERE user_id = ? AND time_zone = ''",
+    ).bind(zone, userId).run()
+  }
 }
 
 /**

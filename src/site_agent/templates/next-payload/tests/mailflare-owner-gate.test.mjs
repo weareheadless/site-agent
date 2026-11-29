@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { createMailflareMailBridge, createPayloadOwnerGate } from '../mailflare-owner-gate.ts'
+import { ensureTenantBookingOwner } from '../mailflare-owner-gate.ts'
 import { provisionTenantMailflareMailbox } from '../mailflare-provisioning.ts'
 
 function database() {
@@ -67,6 +68,34 @@ test('provisions one exact tenant domain and mailbox idempotently', async () => 
   assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS count FROM mailboxes').get().count, 1)
   assert.equal(db.sqlite.prepare('SELECT status FROM domains').get().status, 'active')
   assert.equal(db.sqlite.prepare('SELECT local_part FROM mailboxes').get().local_part, 'hello')
+})
+
+test('adopts the registered booking zone for a row that predates it', async () => {
+  // Every existing tenant's settings row was created before the zone was
+  // registered, so INSERT OR IGNORE is a no-op and the row stays unbookable
+  // forever without this. The adoption must be one-way: an owner's own zone is
+  // never overwritten.
+  const db = database()
+  const options = {
+    database: db.binding, tenantId: 'test-tenant', address: 'hello@example.test',
+    zoneId: 'zone-123', routingStatus: 'active', displayName: 'Site',
+  }
+  await provisionTenantMailflareMailbox(options)
+  const owner = await ensureTenantBookingOwner(db.binding, 'test-tenant')
+  db.sqlite.prepare("UPDATE helloada_booking_settings SET time_zone = '' WHERE user_id = ?").run(owner)
+
+  await ensureTenantBookingOwner(db.binding, 'test-tenant', 'America/Cancun')
+  assert.equal(
+    db.sqlite.prepare('SELECT time_zone FROM helloada_booking_settings WHERE user_id = ?').get(owner).time_zone,
+    'America/Cancun', 'the registered zone must be adopted',
+  )
+
+  db.sqlite.prepare("UPDATE helloada_booking_settings SET time_zone = 'Europe/Madrid' WHERE user_id = ?").run(owner)
+  await ensureTenantBookingOwner(db.binding, 'test-tenant', 'America/Cancun')
+  assert.equal(
+    db.sqlite.prepare('SELECT time_zone FROM helloada_booking_settings WHERE user_id = ?').get(owner).time_zone,
+    'Europe/Madrid', "an owner's own zone must not be overwritten",
+  )
 })
 
 test('names the tenant mailbox after the site, not a product label', async () => {
