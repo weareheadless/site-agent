@@ -92,14 +92,25 @@ export async function provisionTenantMailflareMailbox({
   address,
   zoneId,
   routingStatus,
+  displayName,
 }: {
   database: MailflareD1
   tenantId: string
   address: string
   zoneId: string
   routingStatus: string
+  /**
+   * What a recipient sees beside the address. The tenant's own site name, so
+   * mail arrives from the business rather than from a product label. Omitted
+   * by callers that have no site name to offer.
+   */
+  displayName?: string
 }) {
   const normalizedAddress = address.trim().toLowerCase()
+  // A display name reaches a recipient's mail client as the sender, so it must
+  // be a real label or nothing at all; a blank or control-character value falls
+  // back rather than producing `"" <hello@example.com>`.
+  const senderName = String(displayName || '').replace(/\s+/g, ' ').trim().slice(0, 120)
   const separator = normalizedAddress.lastIndexOf('@')
   const localPart = normalizedAddress.slice(0, separator)
   const hostname = normalizedAddress.slice(separator + 1)
@@ -167,10 +178,14 @@ export async function provisionTenantMailflareMailbox({
   }
   await database.prepare(
     'INSERT OR IGNORE INTO mailboxes (id, user_id, domain_id, local_part, display_name, type, use_all_domains, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-  ).bind(mailboxId, serviceUserId, domainId, localPart, 'Business inbox', 'shared', 1, now).run()
+  ).bind(mailboxId, serviceUserId, domainId, localPart, senderName || 'Business inbox', 'shared', 1, now).run()
+  // The display name is what a recipient sees beside the address, so it is the
+  // tenant's own name and never a product label. Re-provisioning replaces the
+  // placeholder this template used to write, but it never overwrites a name
+  // the owner has since chosen.
   await database.prepare(
-    'UPDATE mailboxes SET display_name = ?, type = ?, use_all_domains = 1, disabled = 0 WHERE id = ? AND user_id = ? AND domain_id = ? AND local_part = ?',
-  ).bind('Business inbox', 'shared', mailboxId, serviceUserId, domainId, localPart).run()
+    "UPDATE mailboxes SET display_name = CASE WHEN display_name IS NULL OR display_name = '' OR display_name = 'Business inbox' THEN ? ELSE display_name END, type = ?, use_all_domains = 1, disabled = 0 WHERE id = ? AND user_id = ? AND domain_id = ? AND local_part = ?",
+  ).bind(senderName || 'Business inbox', 'shared', mailboxId, serviceUserId, domainId, localPart).run()
 
   const [domain, mailbox] = await Promise.all([
     database.prepare('SELECT id, user_id, status, zone_id FROM domains WHERE id = ? LIMIT 1')

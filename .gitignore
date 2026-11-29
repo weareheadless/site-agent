@@ -20,3 +20,6 @@ coverage.xml
 packages/helloada-payload-admin/.release/
 packages/helloada-payload-core/.release/
 packages/helloada-mailbox-ui/.release/
+
+# Wrangler local account cache — never committed
+.wrangler/

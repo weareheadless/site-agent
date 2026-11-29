@@ -20,6 +20,7 @@ type MailflareEnv = PayloadMailboxMigrationEnv & {
   MAILFLARE_DB: D1Binding
   HELLOADA_TENANT_ID: string
   HELLOADA_SITE_AGENT_TOKEN: string
+  HELLOADA_SITE_NAME?: string
   MAILFLARE_ADDRESS: string
   MAILFLARE_ZONE_ID: string
   MAILFLARE_ROUTING_STATUS: string
@@ -207,6 +208,7 @@ async function ensureOwnerSession(env: MailflareEnv, defaultLocale: string): Pro
     address: env.MAILFLARE_ADDRESS,
     zoneId: env.MAILFLARE_ZONE_ID,
     routingStatus: env.MAILFLARE_ROUTING_STATUS,
+    displayName: env.HELLOADA_SITE_NAME,
   })
   const userId = await ownerUserId(env)
   const current = await env.MAILFLARE_DB.prepare(
@@ -274,7 +276,7 @@ async function provisionOwnerSession(
       'SELECT users.id AS user_id FROM sessions INNER JOIN users ON users.id = sessions.user_id WHERE sessions.token_hash = ? AND sessions.expires_at > ? AND users.id = ? AND users.disabled = 0 LIMIT 1',
     ).bind(tokenHash, nowSeconds(), userId).first<{ user_id: string }>()
     if (session?.user_id === userId) {
-      const mailbox = await provisionTenantMailflareMailbox({ database: env.MAILFLARE_DB, tenantId: env.HELLOADA_TENANT_ID, address: env.MAILFLARE_ADDRESS, zoneId: env.MAILFLARE_ZONE_ID, routingStatus: env.MAILFLARE_ROUTING_STATUS })
+      const mailbox = await provisionTenantMailflareMailbox({ database: env.MAILFLARE_DB, tenantId: env.HELLOADA_TENANT_ID, address: env.MAILFLARE_ADDRESS, zoneId: env.MAILFLARE_ZONE_ID, routingStatus: env.MAILFLARE_ROUTING_STATUS, displayName: env.HELLOADA_SITE_NAME })
       const migration = await migratePayloadMailbox(env, { ownerUserId: userId, serviceUserId: mailbox.serviceUserId, mailboxId: mailbox.mailboxId, defaultLocale })
       if (migration.state === 'in_progress') return { state: 'migration_in_progress' }
       await registerTenantBookingOwner(env.MAILFLARE_DB, env.HELLOADA_TENANT_ID, userId)

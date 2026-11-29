@@ -56,6 +56,7 @@ export async function internalMailflareRoute(request: Request, path: string) {
       address,
       zoneId: env.MAILFLARE_ZONE_ID,
       routingStatus: env.MAILFLARE_ROUTING_STATUS,
+      displayName: helloAdaSite.siteName,
     })
     return NextResponse.json({ state: 'active', domain: mailbox.domain, address: mailbox.address }, { headers: noStore })
   } catch (error) {

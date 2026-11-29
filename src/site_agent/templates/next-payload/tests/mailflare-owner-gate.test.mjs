@@ -69,6 +69,46 @@ test('provisions one exact tenant domain and mailbox idempotently', async () => 
   assert.equal(db.sqlite.prepare('SELECT local_part FROM mailboxes').get().local_part, 'hello')
 })
 
+test('names the tenant mailbox after the site, not a product label', async () => {
+  // A recipient reads this beside the address, so it is the tenant's name. The
+  // old template wrote "Business inbox" for every website, which is what made
+  // every site's mail arrive from the same anonymous label.
+  const db = database()
+  await provisionTenantMailflareMailbox({
+    database: db.binding, tenantId: 'test-tenant', address: 'hello@example.test',
+    zoneId: 'zone-123', routingStatus: 'active', displayName: 'Astrid Rincón',
+  })
+  assert.equal(db.sqlite.prepare('SELECT display_name FROM mailboxes').get().display_name, 'Astrid Rincón')
+})
+
+test('re-provisioning replaces the old placeholder without undoing an owner rename', async () => {
+  const db = database()
+  const options = {
+    database: db.binding, tenantId: 'test-tenant', address: 'hello@example.test',
+    zoneId: 'zone-123', routingStatus: 'active',
+  }
+  // A tenant provisioned before the name existed still carries the placeholder.
+  await provisionTenantMailflareMailbox({ ...options, displayName: 'Business inbox' })
+  assert.equal(db.sqlite.prepare('SELECT display_name FROM mailboxes').get().display_name, 'Business inbox')
+
+  await provisionTenantMailflareMailbox({ ...options, displayName: 'Northstar Coffee' })
+  assert.equal(db.sqlite.prepare('SELECT display_name FROM mailboxes').get().display_name, 'Northstar Coffee',
+    'the placeholder must be migrated to the real site name')
+
+  // The owner renames the mailbox; a later provisioning run must not undo it.
+  await provisionTenantMailflareMailbox({ ...options, displayName: 'Some Other Site' })
+  assert.equal(db.sqlite.prepare('SELECT display_name FROM mailboxes').get().display_name, 'Northstar Coffee')
+})
+
+test('a blank site name never produces an empty sender label', async () => {
+  const db = database()
+  await provisionTenantMailflareMailbox({
+    database: db.binding, tenantId: 'test-tenant', address: 'hello@example.test',
+    zoneId: 'zone-123', routingStatus: 'active', displayName: '   ',
+  })
+  assert.equal(db.sqlite.prepare('SELECT display_name FROM mailboxes').get().display_name, 'Business inbox')
+})
+
 test('writes mailbox timestamps as unix seconds', async () => {
   const db = database()
   await provisionTenantMailflareMailbox({
