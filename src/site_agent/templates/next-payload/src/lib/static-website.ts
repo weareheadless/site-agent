@@ -312,7 +312,12 @@ export async function staticWebsiteResponse(request: Request, env: StaticWebsite
   // Platform paths always retain their canonical authentication/route handling.
   if (url.pathname === '/helloada-release.json') return null
   if (managedBases(managedPaths).some((base) => url.pathname === base || url.pathname.startsWith(`${base}/`))) return null
-  if (/^\/(admin|api|mail|_next|blog|_helloada|helloada-preview)(\/|$)/.test(url.pathname)) return null
+  // `/booking` is a platform page rendered by the shared Next source, exactly
+  // like the authenticated surfaces below. It is reserved here rather than left
+  // to each tenant's `managedPaths`: a static presentation answers every
+  // undeclared path with its 404 document, so a site that never wrote that list
+  // entry could not serve its own booking form even with valid settings.
+  if (/^\/(admin|api|mail|booking|_next|blog|_helloada|helloada-preview)(\/|$)/.test(url.pathname)) return null
   const canonicalPath = url.pathname.endsWith('/') ? url.pathname : url.pathname + '/'
   if (!url.pathname.endsWith('/') && Object.hasOwn(manifest.routes, canonicalPath)) {
     url.pathname = isPreview && previewMount ? previewMount + canonicalPath : canonicalPath

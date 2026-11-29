@@ -111,6 +111,20 @@ test('Payload presentation and reserved platform routes stay with the platform',
   }
 })
 
+test('the booking page is a platform route, not a tenant-managed path', async () => {
+  // The public booking form is rendered by the shared Next source. A static
+  // presentation answers every undeclared path with its 404 document, so unless
+  // `/booking` is reserved here a tenant that never wrote it into
+  // `routes.managedPaths` cannot serve its own booking page, however correct its
+  // availability is. Reserving it keeps one declaration for every tenant.
+  for (const path of ['/booking', '/booking/ha_booking_' + 'a'.repeat(32)]) {
+    assert.equal(await staticWebsiteResponse(request(path), env()), null, path)
+  }
+  // A static document legitimately named like the booking base stays shadowed
+  // on purpose: one base, one owner.
+  assert.equal(await staticWebsiteResponse(request('/booking/'), env()), null)
+})
+
 test('serves the declared original HTML with real runtime SEO bindings in both locales', async () => {
   for (const path of ['/', '/en/']) {
     const response = await staticWebsiteResponse(request(path), env({ GA_MEASUREMENT_ID: 'G-ABC123', GOOGLE_SITE_VERIFICATION: 'verification<"' }))
