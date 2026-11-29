@@ -8,7 +8,8 @@
     "0061_helloada_booking_idempotency.sql",
     "0062_helloada_payload_migration.sql",
     "0063_helloada_business_booking_settings.sql",
-    "0064_helloada_bookable_at_birth.sql"
+    "0064_helloada_bookable_at_birth.sql",
+    "0065_helloada_repair_booking_type_ids.sql"
   ],
   "basePath": "/mail"
 }

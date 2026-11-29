@@ -38,19 +38,28 @@ WHERE weekly_availability = '[]'
 -- invariant that a bookable site offers at least one. A generic 60 minute
 -- appointment is the shape every business can correct; it does not describe a
 -- service the owner has not agreed to sell.
+--
+-- Two details the tenant API depends on. The id must be lowercase hex: the
+-- public route accepts `ha_booking_<32 lowercase hex>` and `hex()` in SQLite
+-- returns uppercase, so an id built from it is one no booking page can ever
+-- address. And it belongs to the workspace owner only: a service account's row
+-- is a second bookable type nobody asked for.
 INSERT INTO booking_events
   (id, user_id, name, slug, description, color, host_ids, duration_minutes,
    location, weekdays, start_time, end_time, time_ranges, time_zone, enabled,
    created_at, updated_at, helloada_weekly_availability, helloada_locales,
    helloada_calendar_enabled, helloada_minimum_notice_hours,
    helloada_booking_window_days, helloada_payload_managed)
-SELECT 'ha_booking_' || substr(hex(randomblob(16)), 1, 32),
+SELECT 'ha_booking_' || lower(substr(hex(randomblob(16)), 1, 32)),
        s.user_id, 'Appointment', 'appointment', '', '#f28b55',
        '[]', 60, '', '[]', '', '', '[]', '', 1,
        CAST(unixepoch() AS INTEGER), CAST(unixepoch() AS INTEGER),
        '[]', '["en"]', 1, 24, 60, 0
 FROM helloada_booking_settings s
 WHERE s.helloada_defaults_revision = 2
+  AND EXISTS (
+    SELECT 1 FROM helloada_tenant_owners o WHERE o.owner_user_id = s.user_id
+  )
   AND NOT EXISTS (
     SELECT 1 FROM booking_events b WHERE b.user_id = s.user_id
   );

@@ -37,6 +37,12 @@ CREATE TABLE booking_events (
   helloada_booking_window_days INTEGER DEFAULT 60,
   helloada_payload_managed INTEGER DEFAULT 0, helloada_revision INTEGER DEFAULT 1
 );
+CREATE TABLE helloada_tenant_owners (
+  tenant_id TEXT PRIMARY KEY, owner_user_id TEXT NOT NULL UNIQUE, created_at INTEGER
+);
+CREATE TABLE calendar_events (
+  id TEXT PRIMARY KEY, user_id TEXT, helloada_booking_type_id TEXT
+);
 CREATE TABLE helloada_booking_settings (
   user_id TEXT PRIMARY KEY, enabled INTEGER DEFAULT 0, time_zone TEXT DEFAULT '',
   weekly_availability TEXT DEFAULT '[]', max_concurrent_appointments INTEGER DEFAULT 1,
@@ -61,6 +67,11 @@ def database() -> sqlite3.Connection:
             "VALUES (?, 0, ?, '[]', 1, 1)",
             (tenant, zone),
         )
+    # Both fixture tenants are workspace owners; only their zone differs.
+    connection.executemany(
+        "INSERT INTO helloada_tenant_owners (tenant_id, owner_user_id, created_at) VALUES (?, ?, 1)",
+        (("t1", "with-zone"), ("t2", "no-zone")),
+    )
     connection.executescript(MIGRATION.read_text(encoding="utf-8"))
     return connection
 
@@ -117,3 +128,44 @@ def test_the_defaults_never_overwrite_availability_the_owner_set(database):
         "SELECT weekly_availability FROM helloada_booking_settings WHERE user_id = 'with-zone'"
     ).fetchone()[0]
     assert "10:00" in hours, "an owner's own hours must survive a defaults pass"
+
+
+REPAIR = ROOT / "packages/helloada-mailflare/integration-migrations/0065_helloada_repair_booking_type_ids.sql"
+
+
+def test_the_default_type_id_is_lowercase_hex_the_public_route_can_address(database):
+    """0064 built the id from SQLite's hex(), which is uppercase.
+
+    The public route accepts `ha_booking_<32 lowercase hex>` only, so an
+    uppercase id is a type no page can link to and no visitor can book.
+    """
+    row = database.execute(
+        "SELECT id FROM booking_events WHERE user_id = 'with-zone'"
+    ).fetchone()
+    assert row, "a bookable tenant needs a default type"
+    type_id = row[0]
+    assert len(type_id) == len("ha_booking_") + 32, type_id
+    assert type_id == type_id.lower(), f"uppercase id is unaddressable: {type_id}"
+
+
+def test_0065_repairs_an_uppercase_id_to_one_that_resolves(database):
+    database.execute("UPDATE booking_events SET id = 'ha_booking_' || upper(substr(id, 12))")
+    database.executescript(REPAIR.read_text(encoding="utf-8"))
+    row = database.execute("SELECT id FROM booking_events WHERE user_id = 'with-zone'").fetchone()
+    assert row[0] == row[0].lower(), "the repair must leave an addressable id"
+
+
+def test_a_service_account_does_not_get_a_bookable_default_type(database):
+    """The default type belongs to the workspace owner, not every settings row."""
+    database.execute(
+        "INSERT INTO helloada_booking_settings (user_id, enabled, time_zone, weekly_availability, revision, updated_at) "
+        "VALUES ('service', 0, 'America/Cancun', '[]', 1, 1)"
+    )
+    database.execute(
+        "INSERT INTO booking_events (id, user_id, name, slug, duration_minutes, enabled, helloada_payload_managed) "
+        "VALUES ('ha_booking_' || lower(substr(hex(randomblob(16)),1,32)), 'service', 'Appointment', 'appointment', 60, 1, 0)"
+    )
+    database.executescript(REPAIR.read_text(encoding="utf-8"))
+    assert database.execute(
+        "SELECT COUNT(*) FROM booking_events WHERE user_id = 'service'"
+    ).fetchone()[0] == 0, "a service account is not an owner and must not offer appointments"
