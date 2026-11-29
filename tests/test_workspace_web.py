@@ -3465,7 +3465,7 @@ def test_shared_api_publishes_and_rolls_back_preview_changes_through_the_workspa
     memory.close()
 
 
-def test_payload_tenant_starts_shared_growth_jobs_without_legacy_scheduler_opt_in(tmp_path):
+def test_payload_tenant_starts_the_crawlseo_growth_job_without_legacy_scheduler_opt_in(tmp_path):
     memory = Memory(tmp_path / "memory.db")
     scheduler = Scheduler(memory, lock_path=tmp_path / "scheduler.lock", clock=lambda: 1234.5)
     scheduler.run_forever = lambda *, poll_seconds, stop_event: None
@@ -3488,7 +3488,13 @@ def test_payload_tenant_starts_shared_growth_jobs_without_legacy_scheduler_opt_i
     tenant.scheduler_thread.join(timeout=1)
 
     names = {name for name, _spec, _fn in scheduler.jobs}
-    assert {"growth_initial", "growth_daily", "growth_weekly", "growth_monthly", "growth_pending", "growth_article_sync"} <= names
+    # CrawlSEO is the only research authority, so a Payload tenant starts the
+    # shared reconciliation job and no legacy local producer.
+    assert "growth_pending" in names
+    assert not names.intersection({
+        "growth_initial", "growth_daily", "growth_weekly", "growth_monthly",
+        "growth_article_sync", "growth_reconciler",
+    })
     assert all(memory.kv_get(f"next_run:{name}") is not None for name in names if name.startswith("growth_"))
     memory.close()
 

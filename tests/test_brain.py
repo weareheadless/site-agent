@@ -138,25 +138,6 @@ def test_learn_raises_on_invalid_json(env):
         learn(_context(memory, config, llm))
 
 
-def test_weekly_report_saves_draft(env):
-    from site_agent.brain.report import weekly_report
-
-    memory, config = env
-    memory.record_observation("learning", "- Traffic dipped on Tuesday", meta={"themes": ["seasonality"]})
-    markdown = "# This week on your site\n\nTraffic was steady. I suggest a mouthfill article."
-    llm = FakeLLM([markdown])
-    draft_id = weekly_report(_context(memory, config, llm))
-
-    drafts = memory.list_drafts(status="pending")
-    assert len(drafts) == 1
-    assert drafts[0]["kind"] == "report"
-    assert "mouthfill article" in drafts[0]["body"]
-    assert drafts[0]["title"].startswith("Weekly report")
-    assert memory.kv_get("last_report_ts")
-    system = llm.calls[0]["messages"][0]["content"]
-    assert "Plain language" in system
-
-
 def test_reflect_and_approve_updates_persona(env):
     memory, config = env
     memory.save_draft("Weekly report x", "body", kind="report")

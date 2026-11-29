@@ -116,7 +116,7 @@ def test_crawlseo_authority_growth_snapshot_hides_legacy_recommendation_queue(tm
 def test_direct_legacy_research_entry_points_are_fenced_under_crawlseo_authority(tmp_path):
     import pytest
     from site_agent.application import growth_workflow
-    from site_agent.brain import article_research, growth, monthly_seo_report, seo, seo_outcomes
+    from site_agent.brain import article_research, growth, seo
 
     memory = Memory(tmp_path / "crawlseo-direct-producer-fences.db")
     config = {"providers": {"crawlseo": {"enabled": True, "connector_url": "https://crawlseo.example/api/connector/v1",
@@ -130,8 +130,6 @@ def test_direct_legacy_research_entry_points_are_fenced_under_crawlseo_authority
     article_research.select_and_request(context)
     article_research.reconcile(context)
     seo.run(context)
-    monthly_seo_report.run(context)
-    assert seo_outcomes.run(context) == 0
     with pytest.raises(RuntimeError, match="Local monthly research is disabled"):
         growth_workflow._run_monthly_research(context, {})
     assert growth_workflow._queue_article_research(context)["state"] == "disabled"
@@ -140,10 +138,10 @@ def test_direct_legacy_research_entry_points_are_fenced_under_crawlseo_authority
         growth_workflow.run_growth_cycle(context, trigger="weekly")
 
     details = [row["detail"] for row in memory.recent_actions(limit=50)]
+    # Only the shared entry points still record a refusal; the monthly-report
+    # and SEO-outcome producers are deleted, not fenced.
     assert any("CrawlSEO owns article research" in detail for detail in details)
     assert any("CrawlSEO owns research" in detail for detail in details)
-    assert any("CrawlSEO owns SEO reporting" in detail for detail in details)
-    assert any("CrawlSEO owns SEO outcome analysis" in detail for detail in details)
     assert not memory.list_strategy_initiatives(limit=50)
     assert not memory.list_article_ideas(limit=50)
     memory.close()

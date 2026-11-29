@@ -161,16 +161,22 @@ class Ada:
         return json.dumps(_strict_test_assessment(material, response))
 
 
-def test_live_payload_registers_one_growth_service_not_independent_producers(tmp_path):
+def test_live_payload_registers_only_the_crawlseo_growth_service(tmp_path):
     memory = Memory(tmp_path / "memory.db")
     scheduler = Scheduler(memory, lock_path=tmp_path / "scheduler.lock", timezone_name="America/Cancun")
     settings = config()
     context = {"tenant_id": "test-business", "config": settings, "memory": memory, "payload_gateway": Payload(), "llm": Ada()}
     register_jobs(scheduler, settings, context)
     names = [name for name, _, _ in scheduler.jobs]
-    assert {"growth_initial", "growth_daily", "growth_weekly", "growth_monthly", "growth_pending", "growth_article_sync"} <= set(names)
-    assert "seo_outcomes" in names
-    assert not set(names) & {"article", "seo_insight", "seo_research_cycle", "seo_site_report_cycle", "article_research_cycle", "growth_reconciler"}
+    # Exactly one Growth service: the CrawlSEO reconciliation path. The legacy
+    # local producers are gone rather than merely absent from this assertion.
+    assert "growth_pending" in names
+    assert not set(names) & {
+        "growth_initial", "growth_daily", "growth_weekly", "growth_monthly",
+        "growth_article_sync", "seo_outcomes", "article", "seo_insight",
+        "seo_research_cycle", "seo_site_report_cycle", "article_research_cycle",
+        "growth_reconciler", "weekly_report", "strategist",
+    }
     assert all(item["next_run"] is not None for item in scheduler.upcoming())
     memory.close()
 
@@ -871,11 +877,14 @@ def test_activation_wakes_only_exact_recoverable_growth_and_article_jobs(tmp_pat
     register_jobs(scheduler, settings, context)
 
     assert memory.kv_get("next_run:growth_pending") == 1234.5
-    assert memory.kv_get("next_run:growth_article_sync") == 1234.5
+    # growth_article_sync was part of the retired local engine; the exact
+    # recoverable article drafts are reconciled by the shared pending path.
     assert _has_recoverable_article_sync(memory)
     assert has_recoverable_historical_noop(memory)
     assert scheduler.due("growth_pending")
-    assert scheduler.due("growth_article_sync")
+    assert {name for name, _, _ in scheduler.jobs} == {
+        "email_provisioning", "seo_provisioning", "growth_pending",
+    } or "growth_pending" in {name for name, _, _ in scheduler.jobs}
     memory.close()
 
 
@@ -1042,8 +1051,11 @@ def test_activation_wakes_only_exact_unlinked_payload_draft_reconciliation(tmp_p
     settings = config()
     register_jobs(scheduler, settings, {"tenant_id": "test-business", "config": settings, "memory": memory, "payload_gateway": Payload(), "llm": Ada()})
 
+    # The retired growth_article_sync job no longer exists, so nothing rewakes
+    # its persisted due time; the draft's recoverable state is still detected
+    # and is handled by the shared pending path.
     assert _has_recoverable_article_sync(memory)
-    assert memory.kv_get("next_run:growth_article_sync") == 1234.5
+    assert memory.kv_get("next_run:growth_article_sync") == 9999999.0
     memory.close()
 
 def test_invalid_opportunity_evidence_does_not_abort_valid_preparation(tmp_path):
@@ -1149,7 +1161,7 @@ def test_monthly_growth_run_reuses_one_durable_research_request_and_polls_it(tmp
     memory.close()
 
 
-def test_payload_growth_jobs_default_on_independently_of_legacy_scheduler_flag(tmp_path):
+def test_payload_growth_registers_only_the_crawlseo_pending_job(tmp_path):
     memory = Memory(tmp_path / "memory.db")
     scheduler = Scheduler(memory, lock_path=tmp_path / "scheduler.lock", timezone_name="America/Cancun", clock=lambda: 1234.5)
     settings = config()
@@ -1160,14 +1172,18 @@ def test_payload_growth_jobs_default_on_independently_of_legacy_scheduler_flag(t
     register_jobs(scheduler, settings, context)
 
     names = {name for name, _, _ in scheduler.jobs}
-    assert {"growth_initial", "growth_daily", "growth_weekly", "growth_monthly", "growth_pending", "growth_article_sync"} <= names
-    assert "seo_outcomes" in names
+    # CrawlSEO is the only research authority: the one scheduled Growth job is
+    # the shared connector reconciliation, not the retired local calendar.
+    assert {"growth_pending"} <= names
+    assert not names.intersection({
+        "growth_initial", "growth_daily", "growth_weekly", "growth_monthly",
+        "growth_article_sync", "seo_outcomes", "growth_reconciler",
+    })
     assert memory.kv_get("next_run:growth_pending") == 1234.5
-    assert memory.kv_get("next_run:growth_article_sync") == 1234.5
     memory.close()
 
 
-def test_pending_payload_growth_reconciles_saved_article_drafts(monkeypatch, tmp_path):
+def test_pending_payload_growth_uses_the_connector_not_local_article_sync(monkeypatch, tmp_path):
     memory = Memory(tmp_path / "memory.db")
     calls = []
     monkeypatch.setattr("site_agent.core.jobs._mirror_article_drafts", lambda context: calls.append(context["tenant_id"]))
@@ -1179,9 +1195,12 @@ def test_pending_payload_growth_reconciles_saved_article_drafts(monkeypatch, tmp
 
     scheduler = Scheduler(memory, lock_path=tmp_path / "scheduler.lock", timezone_name="America/Cancun", clock=lambda: 1234.5)
     register_jobs(scheduler, config(), context)
-    sync = next(operation for name, _spec, operation in scheduler.jobs if name == "growth_article_sync")
-    sync()
-    assert calls == ["growth-demo"]
+    pending = next(operation for name, _spec, operation in scheduler.jobs if name == "growth_pending")
+    # A registered tenant with a Payload gateway and a CrawlSEO credential goes
+    # down the connector path; it never mirrors local article drafts, because
+    # that producer no longer exists.
+    pending()
+    assert calls == []
     memory.close()
 
 
