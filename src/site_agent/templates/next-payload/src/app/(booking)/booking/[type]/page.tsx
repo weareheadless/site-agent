@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 
-import BookingForm from '@/components/site/BookingForm'
+import BookingForm from '@/components/platform/BookingForm'
 import { helloAdaSite } from '@/helloada.config'
 import { runtimeValue } from '@/lib/runtime-env'
 

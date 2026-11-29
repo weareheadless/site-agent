@@ -35,6 +35,7 @@
     "src/app/llms.txt/route.ts",
     "src/components/admin/HelloAdaAdminLogo.tsx",
     "src/components/admin/HelloAdaBackToWorkspace.tsx",
+    "src/components/platform/BookingForm.tsx",
     "src/components/platform/PublicRevision.tsx",
     "src/lib/assistant-client.ts",
     "src/lib/assistant-config.ts",
