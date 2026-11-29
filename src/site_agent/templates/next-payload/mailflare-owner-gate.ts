@@ -21,6 +21,7 @@ type MailflareEnv = PayloadMailboxMigrationEnv & {
   HELLOADA_TENANT_ID: string
   HELLOADA_SITE_AGENT_TOKEN: string
   HELLOADA_SITE_NAME?: string
+  HELLOADA_BOOKING_TIME_ZONE?: string
   MAILFLARE_ADDRESS: string
   MAILFLARE_ZONE_ID: string
   MAILFLARE_ROUTING_STATUS: string
@@ -151,7 +152,12 @@ const redirectToPayloadLogin = (request: Request) => {
   return Response.redirect(target, 302)
 }
 
-async function registerTenantBookingOwner(database: D1Binding, tenantId: string, userId: string) {
+async function registerTenantBookingOwner(
+  database: D1Binding,
+  tenantId: string,
+  userId: string,
+  bookingTimeZone = '',
+) {
   const now = nowSeconds()
   await database.prepare(
     'INSERT OR IGNORE INTO helloada_tenant_owners (tenant_id, owner_user_id, created_at) VALUES (?, ?, ?)',
@@ -160,9 +166,13 @@ async function registerTenantBookingOwner(database: D1Binding, tenantId: string,
     'SELECT owner_user_id FROM helloada_tenant_owners WHERE tenant_id = ? LIMIT 1',
   ).bind(tenantId).first<{ owner_user_id: string }>()
   if (owner?.owner_user_id !== userId) throw new Error('Mailflare tenant owner identity conflicts with its registered owner')
+  // The owner's registered zone is written at creation so a new site is
+  // bookable without a manual step; the defaults trigger in the booking
+  // migration then enables the row. Without a registered zone the row stays
+  // unbookable, which is correct rather than bookable in a guessed zone.
   await database.prepare(
-    "INSERT OR IGNORE INTO helloada_booking_settings (user_id, enabled, time_zone, weekly_availability, max_concurrent_appointments, minimum_notice_hours, booking_window_days, revision, updated_at) VALUES (?, 0, '', '[]', 1, 24, 60, 1, ?)",
-  ).bind(userId, now).run()
+    "INSERT OR IGNORE INTO helloada_booking_settings (user_id, enabled, time_zone, weekly_availability, max_concurrent_appointments, minimum_notice_hours, booking_window_days, revision, updated_at) VALUES (?, 0, ?, '[]', 1, 24, 60, 1, ?)",
+  ).bind(userId, bookingTimeZone.trim(), now).run()
 }
 
 /**
@@ -178,12 +188,13 @@ async function registerTenantBookingOwner(database: D1Binding, tenantId: string,
 export async function ensureTenantBookingOwner(
   database: MailflareEnv['MAILFLARE_DB'],
   tenantId: string,
+  bookingTimeZone = '',
 ): Promise<string> {
   // The resolver creates or repairs the account and fails closed if it cannot be
   // used, so this path has nothing left to decide: only the booking registration
   // belongs to it.
   const userId = await resolveOrRepairTenantOwnerUserId(database, tenantId)
-  await registerTenantBookingOwner(database, tenantId.trim(), userId)
+  await registerTenantBookingOwner(database, tenantId.trim(), userId, bookingTimeZone)
   return userId
 }
 
@@ -251,7 +262,7 @@ async function ensureOwnerSession(env: MailflareEnv, defaultLocale: string): Pro
     defaultLocale,
   })
   if (migration.state === 'in_progress') return { state: 'migration_in_progress' }
-  await registerTenantBookingOwner(env.MAILFLARE_DB, env.HELLOADA_TENANT_ID, userId)
+  await registerTenantBookingOwner(env.MAILFLARE_DB, env.HELLOADA_TENANT_ID, userId, env.HELLOADA_BOOKING_TIME_ZONE)
 
   const token = randomHex(32)
   const sessionId = `ha_sess_${randomHex(16)}`
@@ -279,7 +290,7 @@ async function provisionOwnerSession(
       const mailbox = await provisionTenantMailflareMailbox({ database: env.MAILFLARE_DB, tenantId: env.HELLOADA_TENANT_ID, address: env.MAILFLARE_ADDRESS, zoneId: env.MAILFLARE_ZONE_ID, routingStatus: env.MAILFLARE_ROUTING_STATUS, displayName: env.HELLOADA_SITE_NAME })
       const migration = await migratePayloadMailbox(env, { ownerUserId: userId, serviceUserId: mailbox.serviceUserId, mailboxId: mailbox.mailboxId, defaultLocale })
       if (migration.state === 'in_progress') return { state: 'migration_in_progress' }
-      await registerTenantBookingOwner(env.MAILFLARE_DB, env.HELLOADA_TENANT_ID, userId)
+      await registerTenantBookingOwner(env.MAILFLARE_DB, env.HELLOADA_TENANT_ID, userId, env.HELLOADA_BOOKING_TIME_ZONE)
       return { state: 'ready', token: existingToken, created: false }
     }
   }

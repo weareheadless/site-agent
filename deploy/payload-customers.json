@@ -52,7 +52,8 @@
       "schemaRevision": 14,
       "sharedRuntimeUpdate": "automatic",
       "websitePresent": true,
-      "worker": "helloada-casamigo"
+      "worker": "helloada-casamigo",
+      "bookingTimeZone": "America/Cancun"
     },
     "inmersion-freediving-bb2a4e404a7fcea4": {
       "adminPath": "/api/helloada",
@@ -98,7 +99,8 @@
       "schemaRevision": 14,
       "sharedRuntimeUpdate": "automatic",
       "websitePresent": true,
-      "worker": "oceanicvibes"
+      "worker": "oceanicvibes",
+      "bookingTimeZone": "America/Cancun"
     },
     "site-be8225c72f3ba01a": {
       "adminPath": "/api/helloada",
@@ -144,7 +146,8 @@
       "schemaRevision": 14,
       "sharedRuntimeUpdate": "automatic",
       "websitePresent": true,
-      "worker": "helloada-site-astridrincon"
+      "worker": "helloada-site-astridrincon",
+      "bookingTimeZone": "America/Cancun"
     },
     "weareheadless": {
       "adminPath": "/api/helloada",

@@ -2514,6 +2514,10 @@ def main() -> int:
     parser.add_argument("--public-url",
                         help="canonical public origin the site is compiled for; defaults to the checkout")
     parser.add_argument("--site-name", help="display name compiled into the site identity")
+    parser.add_argument(
+        "--booking-time-zone",
+        help="the owner's registered IANA time zone; booking availability is computed in it",
+    )
     parser.add_argument("--preview-only", action="store_true",
                         help="compile one preview candidate and stop before any release-only step")
     parser.add_argument("--runner", action="store_true",
@@ -2717,6 +2721,10 @@ def main() -> int:
                 "HELLOADA_HANDOFF_PUBLIC_KEY": host_runtime_values.get("HELLOADA_HANDOFF_PUBLIC_KEY", ""),
                 **({"HELLOADA_PUBLIC_SITE_URL": args.public_url} if args.public_url else {}),
                 **({"HELLOADA_SITE_NAME": args.site_name} if args.site_name else {}),
+                **({
+                    "HELLOADA_BOOKING_TIME_ZONE":
+                        args.booking_time_zone or str(customer.get("bookingTimeZone") or "").strip()
+                } if (args.booking_time_zone or customer.get("bookingTimeZone")) else {}),
             },
             expected_fingerprint=args.shared_runtime_fingerprint,
         )

@@ -267,6 +267,14 @@ def _merge_wrangler(template: dict[str, Any], tenant: dict[str, Any], customer: 
         tenant_identity["HELLOADA_SITE_NAME"] = requested_name
     elif isinstance(old_vars.get("HELLOADA_SITE_NAME"), str) and old_vars["HELLOADA_SITE_NAME"].strip():
         tenant_identity["HELLOADA_SITE_NAME"] = old_vars["HELLOADA_SITE_NAME"]
+    # The owner's real time zone, registered per tenant. Booking availability is
+    # computed in it, so it is identity (like the site name), never a guess from
+    # the locale. An empty value leaves the tenant unbookable rather than
+    # bookable in the wrong zone; it must not be an unresolved placeholder.
+    requested_zone = str(shared_vars.get("HELLOADA_BOOKING_TIME_ZONE") or "").strip()
+    existing_zone = old_vars.get("HELLOADA_BOOKING_TIME_ZONE")
+    registered_zone = requested_zone or (existing_zone.strip() if isinstance(existing_zone, str) else "")
+    tenant_identity["HELLOADA_BOOKING_TIME_ZONE"] = registered_zone
     for key, value in tenant_identity.items():
         merged_vars[key] = value
     merged_vars["HELLOADA_HANDOFF_PUBLIC_KEY"] = shared_vars.get("HELLOADA_HANDOFF_PUBLIC_KEY", "")
@@ -291,6 +299,8 @@ def _merge_wrangler(template: dict[str, Any], tenant: dict[str, Any], customer: 
         elif key == "HELLOADA_HANDOFF_ISSUER":
             merged_vars[key] = "https://helloada.app"
         elif key in tenant_identity or key == "HELLOADA_SITE_NAME":
+            continue
+        elif key == "HELLOADA_BOOKING_TIME_ZONE":
             continue
         elif key == "HELLOADA_HANDOFF_PUBLIC_KEY":
             continue

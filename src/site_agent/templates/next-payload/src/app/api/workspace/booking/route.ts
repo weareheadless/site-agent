@@ -16,7 +16,7 @@ import {
 
 export const dynamic = 'force-dynamic'
 
-type RuntimeEnv = { MAILFLARE_DB?: BookingD1 }
+type RuntimeEnv = { MAILFLARE_DB?: BookingD1; HELLOADA_BOOKING_TIME_ZONE?: string }
 const noStore = { 'Cache-Control': 'private, no-store' }
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status, headers: noStore })
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
@@ -26,7 +26,7 @@ async function ownerContext() {
   if (!tenantId) throw new Error('tenant_identity_not_configured')
   const env = (await getCloudflareContext({ async: true })).env as RuntimeEnv
   if (!env.MAILFLARE_DB) throw new Error('booking_database_not_configured')
-  const ownerId = await ensureTenantBookingOwner(env.MAILFLARE_DB, tenantId)
+  const ownerId = await ensureTenantBookingOwner(env.MAILFLARE_DB, tenantId, String(env.HELLOADA_BOOKING_TIME_ZONE || ''))
   return { db: env.MAILFLARE_DB, ownerId }
 }
 
