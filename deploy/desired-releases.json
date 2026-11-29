@@ -1,12 +1,29 @@
 {
   "releases": {
+    "casamigo": {
+      "id": "runtime-20261129035351-cf32d492",
+      "sha": "b0b3315bc227a93a9ef3ee215184dc807e3e7711",
+      "sharedRuntimeFingerprint": "a28803fac9e46404964deaedf635f8d76cb941cfe7d2a5b674dad95e76889733"
+    },
+    "inmersion-freediving-bb2a4e404a7fcea4": {
+      "id": "runtime-20261129035353-8f1fd09e",
+      "sha": "d581a8d847740d9f3b66cbcf12d4a86763ae9135",
+      "sharedRuntimeFingerprint": "a28803fac9e46404964deaedf635f8d76cb941cfe7d2a5b674dad95e76889733"
+    },
     "oceanicvibes": {
-      "id": "owner-20261128034500-oceanicvibes",
-      "schemaMigration": {
-        "fromLedgerIdentity": "a3c4cf7ca47c188db934fa88a6b915b0effd61fc49e13773c8ad2b477ad27e59",
-        "targetMigrationHead": "51840fcd92f835ac70b0c9a9cd0dd670415dd75e33e09025f09b62a4e74bef48"
-      },
-      "sha": "4d99543a3112abe68c67b572f49efa183f6c4b5a"
+      "id": "runtime-20261129035354-b48d005c",
+      "sha": "4d99543a3112abe68c67b572f49efa183f6c4b5a",
+      "sharedRuntimeFingerprint": "a28803fac9e46404964deaedf635f8d76cb941cfe7d2a5b674dad95e76889733"
+    },
+    "site-be8225c72f3ba01a": {
+      "id": "runtime-20261129035354-e82e81c0",
+      "sha": "0b51e5dcd516a07f7c4ec97f735411595fece5e6",
+      "sharedRuntimeFingerprint": "a28803fac9e46404964deaedf635f8d76cb941cfe7d2a5b674dad95e76889733"
+    },
+    "site-ff8e9af06f56201f": {
+      "id": "runtime-20261129035354-eec48d96",
+      "sha": "4a5e393691658f5dd1515ff91640a08f7229f583",
+      "sharedRuntimeFingerprint": "a28803fac9e46404964deaedf635f8d76cb941cfe7d2a5b674dad95e76889733"
     },
     "weareheadless": {
       "id": "runtime-20261129034332-dcd45746",
