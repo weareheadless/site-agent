@@ -128,7 +128,9 @@ function ContentEntryView({ entry, collection, documentId, sectionKey, preview }
       }} />
     }
     case 'helloAdaBooking': {
-      if (!helloAdaSite.features.bookings) throw new Error('A published booking block requires the shared bookings capability in src/helloada.config.ts.')
+      // The capability is shared runtime, present in every tenant Worker, so a
+      // published block is the owner's declaration. The type id and its own
+      // enabled state are what decide whether a bookable slot exists.
       const bookingTypeId = String(entry.bookingTypeId || '')
       if (!/^ha_booking_[a-f0-9]{32}$/.test(bookingTypeId)) throw new Error('Published booking block has no valid booking type ID.')
       if (preview) return <p className="helloada-form-unavailable" key={key}>Preview only — appointments will not be created.</p>

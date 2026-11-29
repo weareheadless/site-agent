@@ -32,7 +32,14 @@ const ownStylesheet = (value: string | undefined) => {
 
 export default async function PublicBookingPage({ params, searchParams }: Props) {
   const { type } = await params
-  if (!/^ha_booking_[a-f0-9]{32}$/.test(type) || !helloAdaSite.features.bookings) notFound()
+  // A booking page is reachable for every tenant: the tenant Worker serves this
+  // route and its booking API, and whether a particular type can be booked is
+  // decided by that type's own `enabled` state in the tenant's database — not by
+  // a boolean in the site's design configuration. Gating the page on
+  // `features.bookings` meant a site with working availability answered 404
+  // until someone edited its repository, and the type check below already
+  // rejects an id that cannot exist.
+  if (!/^ha_booking_[a-f0-9]{32}$/.test(type)) notFound()
   const siteKey = runtimeValue('HELLOADA_TURNSTILE_SITE_KEY')
   if (!siteKey) throw new Error('The booking security check is not configured for this website.')
   const query = await searchParams

@@ -32,9 +32,11 @@ workspace routes Messages and enabled Calendar navigation there. Do not export o
 mount the retired Payload Messages or Calendar components. Website enquiries
 are validated and written into the tenant's Mailflare Inbox; confirmed booking
 events use Mailflare Calendar. Public availability is bounded and exposes no
-guest data. The site-level `features.bookings` flag defaults to false. Enable
-it only when the owner offers appointments and the design includes the
-canonical `helloAdaBooking` content block. Ordinary sending uses Cloudflare
+guest data. The public booking page and API are shared runtime present in every
+tenant; whether a given appointment can be booked is decided by that booking
+type's own enabled state in the tenant's database, not by site configuration.
+A page opts into booking by publishing the canonical `helloAdaBooking` block
+with a real booking type id. Ordinary sending uses Cloudflare
 Email Sending through the Worker's `EMAIL` binding from the tenant's own
 mailbox address; Cloudflare Email Routing handles inbound delivery. There is no
 third-party sender key in a tenant runtime.
