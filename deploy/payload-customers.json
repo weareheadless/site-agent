@@ -122,7 +122,8 @@
       "schemaIdentity": "57900a07b65e5c68cd9677a30c8d96137308eea0eaf28f45e128c1a2782c8c4d",
       "schemaRevision": 14,
       "websitePresent": false,
-      "worker": "helloada-site-be8225c72f3ba01a"
+      "worker": "helloada-site-be8225c72f3ba01a",
+      "bookingTimeZone": "America/Cancun"
     },
     "site-ff8e9af06f56201f": {
       "adminPath": "/api/helloada",
