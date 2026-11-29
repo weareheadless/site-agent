@@ -99,6 +99,13 @@ PLATFORM_PROTECTED_PATHS: tuple[str, ...] = (
     "src/app/(frontend)/helloada-preview",
     # The public site corpus: shared runtime, not a tenant page.
     "src/app/llms.txt", "src/generated", "src/site/assistant.example.json",
+    # The public booking page and its frame are platform surfaces: one shared
+    # form, the same for every tenant, reading the tenant's availability. They
+    # are copied by the shared-runtime release, so a tenant edit would be
+    # overwritten by the next release — the boundary and the release agree.
+    "src/app/(booking)",
+    # Locale plumbing behind the shared route shell. Also release-copied.
+    "src/lib/locale-routing.ts", "src/lib/request-locale.ts",
     # Platform brand assets shipped into the tenant repository.
     "public/brand",
 )
