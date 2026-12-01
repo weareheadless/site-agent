@@ -99,6 +99,28 @@ def cleanup_stale_release_workspaces(root: Path) -> None:
             raise RuntimeError("unexpected object in release workspace root")
 
 
+def is_pending_api_request(root: Path, request: dict[str, Any]) -> bool:
+    """Whether a queued API release still has work left to do.
+
+    A request with no receipt, or one still running, is pending. A deployed
+    request is finished — its receipt is the record of that release, and holding
+    the slot at that SHA forever is what kept the platform a generation behind
+    the fleet. A failed request is also not pending: it must be reported for its
+    cause, never retried under the same or a fresh identity.
+    """
+    run = root / "runs" / "api" / str(request["id"])
+    receipt = run / "receipt.json"
+    if not receipt.is_file():
+        return True
+    try:
+        result = json.loads(receipt.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError):
+        # An unreadable receipt is not proof of completion; leave it to the
+        # queue path, which reports a non-terminal run instead of guessing.
+        return True
+    return result.get("status") == "running"
+
+
 def automatic_api_request(mirror: Path, root: Path, main_sha: str) -> dict[str, str] | None:
     """Follow official main with the running API when no request is queued.
 
@@ -705,14 +727,18 @@ def main() -> int:
             flush=True,
         )
         failures = 0
+        # A queued request runs once and is then terminal: its receipt is the
+        # record, not a permanent pin on the slot. Releasing the same ID on every
+        # tick rebuilt the same source continuously and starved tenant releases,
+        # so a finished request yields to the slot following official main.
+        if api_request and not is_pending_api_request(args.root, api_request):
+            api_request = None
         if not api_request:
-            # The queued request is the operator's override and stays authoritative
-            # when present. Without one, the running API has to follow official main
-            # on its own: the API slot's runtime identity is what the deploy lanes
-            # are handed as their control revision, so a slot that lags main hands
-            # every tenant a stale Mailflare schema and refuses correct ledgers.
-            # Reaching that by hand left the platform declaring a runtime the fleet
-            # had already moved past.
+            # The running API has to follow official main on its own: the slot's
+            # runtime identity is what the deploy lanes are handed as their
+            # control revision, so a slot that lags main hands every tenant a
+            # stale Mailflare schema and refuses correct ledgers. Reaching that by
+            # hand left the platform declaring a runtime the fleet had moved past.
             api_request = automatic_api_request(mirror, args.root, sha)
         if api_request:
             ancestry = subprocess.run(

@@ -127,6 +127,36 @@ def test_a_deployed_receipt_whose_slot_is_still_stale_is_requested_again(tmp_pat
     assert request is not None and request["sha"] == main_sha
 
 
+def test_a_finished_queue_request_stops_pinning_the_slot(tmp_path):
+    """A deployed request is a record, not a permanent hold on the API slot.
+
+    The shipped queue file named a release that had already deployed, so the
+    slot stayed at that SHA and the platform kept declaring a runtime the fleet
+    had moved past. Holding a finished request is what made the drift permanent.
+    """
+    reconcile = _reconcile()
+    root = tmp_path / "release"
+    _receipt(root, "api-old", status="deployed", stage="health-passed")
+
+    assert reconcile.is_pending_api_request(root, {"id": "api-old", "sha": "a" * 40}) is False
+
+
+def test_an_unfinished_queue_request_is_pending(tmp_path):
+    reconcile = _reconcile()
+    root = tmp_path / "release"
+    assert reconcile.is_pending_api_request(root, {"id": "api-new", "sha": "a" * 40}) is True
+    _receipt(root, "api-run", status="running", stage="build")
+    assert reconcile.is_pending_api_request(root, {"id": "api-run", "sha": "a" * 40}) is True
+
+
+def test_a_failed_queue_request_is_not_retried(tmp_path):
+    """Its cause must be fixed; retrying would rebuild the same broken source."""
+    reconcile = _reconcile()
+    root = tmp_path / "release"
+    _receipt(root, "api-bad", status="failed", stage="tests-passed")
+    assert reconcile.is_pending_api_request(root, {"id": "api-bad", "sha": "a" * 40}) is False
+
+
 def test_the_lane_sync_runs_on_the_release_timer():
     """The mechanism has to be inherited, not remembered.
 
