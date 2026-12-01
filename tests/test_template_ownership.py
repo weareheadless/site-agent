@@ -42,12 +42,33 @@ def declared(cls: str) -> list[str]:
 
 
 def template_files() -> list[str]:
-    """Every path shipped in the template, template-relative."""
-    out = subprocess.run(
-        ["git", "ls-files", str(TEMPLATE)], cwd=ROOT, capture_output=True, text=True, check=True,
-    ).stdout.splitlines()
-    prefix = f"src/site_agent/templates/next-payload/"
-    return [line[len(prefix):] for line in out if line.startswith(prefix)]
+    """Every path shipped in the template, template-relative.
+
+    The API release snapshots its source with `git archive`, so the candidate tree
+    is a full checkout of the commit without a `.git` directory — and these tests
+    then ran in a release for the first time and failed on a `git ls-files` that
+    had no repository to read. Walking the tree answers the same question from the
+    bytes that were shipped. `.gitignore`d build output is excluded for both paths
+    so a working checkout and a release snapshot classify the same set.
+    """
+    if (ROOT / ".git").exists():
+        out = subprocess.run(
+            ["git", "ls-files", str(TEMPLATE)], cwd=ROOT, capture_output=True, text=True, check=True,
+        ).stdout.splitlines()
+        prefix = f"src/site_agent/templates/next-payload/"
+        return [line[len(prefix):] for line in out if line.startswith(prefix)]
+    ignored = {
+        "node_modules", ".next", ".open-next", ".wrangler", "dist", ".mailflare",
+        "tsconfig.tsbuildinfo", "next-env.d.ts", "payload-types.ts",
+    }
+    shipped: list[str] = []
+    for path in sorted(TEMPLATE.rglob("*")):
+        relative = path.relative_to(TEMPLATE)
+        if any(part in ignored for part in relative.parts):
+            continue
+        if path.is_file():
+            shipped.append(relative.as_posix())
+    return shipped
 
 
 def matches(path: str, pattern: str) -> bool:
@@ -203,4 +224,46 @@ def test_a_platform_file_carrying_a_site_design_flag_is_rejected():
     assert offenders == [], (
         "a platform file reads the tenant's design flags; the decision belongs in "
         "the data tier or the contract: " + ", ".join(sorted(offenders))
+    )
+
+
+def test_the_classification_does_not_require_a_git_checkout(tmp_path):
+    """The API release snapshots its source with `git archive`, so `.git` is absent.
+
+    These tests only ran inside a release once the API slot started following
+    main, and three of them failed on a `git ls-files` with no repository to
+    read. That is a test defect, not a product one: the classification question
+    is answerable from the shipped bytes, and it must give the same answer in
+    both trees, or a release gate fails on how it was packaged.
+    """
+    import importlib.util
+    import shutil
+
+    snapshot = tmp_path / "snapshot"
+    shutil.copytree(
+        TEMPLATE, snapshot / "src/site_agent/templates/next-payload",
+        ignore=shutil.ignore_patterns("node_modules", ".next", ".open-next", ".wrangler"),
+    )
+    (snapshot / "deploy").mkdir()
+    shutil.copy(OWNERSHIP, snapshot / "deploy/template-ownership.json")
+
+    spec = importlib.util.spec_from_file_location("ownership_without_git", Path(__file__))
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+
+    assert not (snapshot / ".git").exists()
+    module.ROOT = snapshot
+    module.TEMPLATE = snapshot / "src/site_agent/templates/next-payload"
+    module.OWNERSHIP = snapshot / "deploy/template-ownership.json"
+
+    # The same set a git checkout reports, and nothing undeclared.
+    discovered = module.template_files()
+    assert discovered, "a snapshot must still enumerate its template files"
+    undeclared = [path for path in discovered if module.classify(path, module.ownership()) is None]
+    assert undeclared == [], (
+        "a release snapshot must classify exactly like a checkout: " + ", ".join(sorted(undeclared))
+    )
+    assert "src/payload-types.ts" not in discovered, (
+        "generated types are gitignored, so a checkout never shipped them either"
     )
