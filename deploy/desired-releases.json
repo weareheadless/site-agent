@@ -1,9 +1,8 @@
 {
   "releases": {
     "casamigo": {
-      "id": "runtime-20261129221554-998075d7",
-      "sha": "b0b3315bc227a93a9ef3ee215184dc807e3e7711",
-      "sharedRuntimeFingerprint": "783f43650abfbf9a7a97d55efaa65301fd4305e00d5161bc3218e530bffe423f"
+      "id": "rel-20261201162214-casamigo-image-truth-and-plain-voice",
+      "sha": "cb05fb7b52a4ba59b1a7d6209757ad6714e0e22c"
     },
     "inmersion-freediving-bb2a4e404a7fcea4": {
       "id": "runtime-20261129221555-f5f32e08",
