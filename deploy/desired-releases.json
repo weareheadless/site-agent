@@ -1,8 +1,8 @@
 {
   "releases": {
     "casamigo": {
-      "id": "rel-20261201181211-casamigo-reading-sheet-fix",
-      "sha": "dbbb4591acc899ccf806cd92eb98150e3002ea24"
+      "id": "rel-20261201201252-casamigo-memo-inline",
+      "sha": "7b48f011de215d864d6c79600c2000615d8d053c"
     },
     "inmersion-freediving-bb2a4e404a7fcea4": {
       "id": "runtime-20261129221555-f5f32e08",
