@@ -99,6 +99,61 @@ def cleanup_stale_release_workspaces(root: Path) -> None:
             raise RuntimeError("unexpected object in release workspace root")
 
 
+def automatic_api_request(mirror: Path, root: Path, main_sha: str) -> dict[str, str] | None:
+    """Follow official main with the running API when no request is queued.
+
+    The API slot names the shared runtime the platform ships, and every tenant
+    deploy is handed that identity as its control revision. So a slot that lags
+    main does not just run old code: it pins an old Mailflare schema and refuses
+    a tenant ledger that is correctly ahead. That is a publish outage that looks
+    like a broken site, and it recurred every time the runtime moved because
+    advancing the slot was a hand edit nobody remembered.
+
+    Rollout is inheritance, not migration. The slot advances to the exact SHA
+    the dispatcher already snapshotted, one immutable release at a time, and only
+    when the previous attempt is not still running or terminally failed: a
+    failed release is never retried under a new identity, it is reported for its
+    cause. A release ID is derived from the SHA, so a retried tick reuses the
+    same terminal receipt instead of building again.
+    """
+    from site_agent.application.runtime_identity import RuntimeIdentityError, runtime_identity
+
+    current = root / "api" / "current"
+    identity = current / "runtime-identity.json"
+    if identity.is_file():
+        try:
+            active = runtime_identity(current)
+        except RuntimeIdentityError:
+            # An unreadable slot is a real fault; report it rather than rebuild
+            # over it, so the cause is not buried under a fresh deployment.
+            raise
+        if active["sourceSha"] == main_sha:
+            return None
+    request = {"id": f"api-main-{main_sha[:12]}", "sha": main_sha}
+    receipt = root / "runs" / "api" / request["id"] / "receipt.json"
+    if receipt.is_file():
+        result = json.loads(receipt.read_text(encoding="utf-8"))
+        status = result.get("status")
+        if status == "running":
+            print(f"[queue] API release {request['id']} is still running", flush=True)
+            return None
+        if status not in {"deployed", "verified"}:
+            print(
+                f"[queue] API release {request['id']} already failed at stage "
+                f"{result.get('stage')}; its cause must be fixed, not retried",
+                flush=True,
+            )
+            return None
+    ancestry = subprocess.run(
+        ["git", "-C", str(mirror), "merge-base", "--is-ancestor", main_sha, "refs/heads/main"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    if ancestry.returncode:
+        raise ValueError("API source SHA is not an ancestor of official main")
+    print(f"[queue] advancing the API slot to official main {main_sha[:12]}", flush=True)
+    return request
+
+
 def validate_queue(queue: dict, registry: dict) -> None:
     if queue.get("schema") != 1 or not isinstance(queue.get("releases"), dict):
         raise ValueError("invalid release queue schema")
@@ -221,6 +276,119 @@ def stamp_declared_runtime(checkout: Path, fingerprint: str) -> list[str]:
         wrangler_path.write_text(stamped, encoding="utf-8")
         changed.append(_DECLARED_RUNTIME_PATHS[1])
     return changed
+
+
+def load_host_data_dir(host_config: Path) -> Path:
+    """The data directory the API host is actually running with.
+
+    The tenant registry lives under it, so the lane sync must read the same one
+    the API does. Reading a default instead would silently target an empty fleet.
+    """
+    import yaml
+
+    try:
+        document = yaml.safe_load(host_config.read_text(encoding="utf-8")) or {}
+    except (OSError, UnicodeError, yaml.YAMLError) as error:
+        raise RuntimeError(f"shared API host config is unreadable: {host_config}") from error
+    if not isinstance(document, dict):
+        raise RuntimeError(f"shared API host config is not an object: {host_config}")
+    configured = str(document.get("data_dir") or "").strip()
+    if not configured:
+        raise RuntimeError(f"shared API host config declares no data_dir: {host_config}")
+    return Path(configured).expanduser().resolve()
+
+
+def advance_release_lanes(root: Path, snapshot: Path, environment: dict[str, str],
+                          control_sha: str, host_config: Path) -> list[dict[str, str]]:
+    """Keep every tenant repository's release lane current.
+
+    The lane files a repository carries — the canonical check, the candidate
+    build, the deploy workflow and the release identity that pins the control
+    revision — are the platform's own bytes. They are not tenant state, and a
+    site must never be stranded because it holds an older copy: the deploy
+    intake refuses a run whose committed workflow is not the canonical one, so a
+    stale copy fails every publish with an error that reads like a broken site.
+
+    Reaching this by hand (`scripts/sync-tenant-repository-check.py --apply`)
+    meant every move of the lane contract stranded the fleet until someone
+    remembered. So the same sync runs here, on the same timer that fans the
+    shared runtime out, and is idempotent: a fleet already in sync writes
+    nothing and the tick costs one planning pass.
+
+    Installing or moving the lane never releases a site. Those commits carry
+    `[skip ci]`, so a customer push is still only ever an owner approval.
+    """
+    module = ROOT / "scripts" / "sync-tenant-repository-check.py"
+    spec = importlib.util.spec_from_file_location("site_agent_tenant_repository_sync", module)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("tenant repository sync contract is unavailable")
+    sync = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sync)
+    # Sync the reviewed snapshot's own lane bytes. The runner executes this file
+    # from the snapshot, so ROOT already *is* that revision and the paths below
+    # are simply kept honest; a checkout invocation would otherwise sync a
+    # different revision than the one being dispatched.
+    def rebased(path: Path) -> Path:
+        try:
+            return snapshot / Path(path).relative_to(ROOT)
+        except ValueError:
+            return Path(path)
+
+    sync.ROOT = snapshot
+    sync.CANONICAL = {path: rebased(source) for path, source in sync.CANONICAL.items()}
+    sync.RELEASE_SOURCE = rebased(sync.RELEASE_SOURCE)
+    sync.DEPLOY_SOURCE = rebased(sync.DEPLOY_SOURCE)
+    sync.DEFAULTS = {path: rebased(source) for path, source in sync.DEFAULTS.items()}
+    sync.DEFAULT_SUPPORT = {path: rebased(source) for path, source in sync.DEFAULT_SUPPORT.items()}
+    # An empty fleet is not an in-sync fleet, and advancing nothing must never be
+    # reported as a healthy pass. Resolve the registry first: a wrong provisioned
+    # root is then a loud failure before any repository is touched, instead of a
+    # timer tick that "ran" while every site stayed stranded.
+    fleet = sync._tenant_rows(
+        {
+            "credentials": {"profile_file": "/SOCIAL/configs/host-credentials.yaml"},
+            "data_dir": str(load_host_data_dir(host_config)),
+        },
+        environment,
+    )
+    if not fleet:
+        raise RuntimeError(f"no provisioned tenants were found under {host_config}")
+    # The snapshot is not a git checkout, so the identity the manifest pins comes
+    # from the snapshot's own name rather than a `rev-parse` that cannot answer.
+    previous = os.environ.get("HELLOADA_PIPELINE_SHA")
+    os.environ["HELLOADA_PIPELINE_SHA"] = control_sha
+    try:
+        # The tenant registry is host configuration, not snapshot source: read it
+        # from the API host config, so a sync can never run against an empty fleet
+        # because the reviewed snapshot does not carry the provisioned root.
+        result = sync.plan(
+            {
+                "credentials": {"profile_file": "/SOCIAL/configs/host-credentials.yaml"},
+                "data_dir": str(load_host_data_dir(host_config)),
+            },
+            environment, [], True,
+        )
+    finally:
+        if previous is None:
+            os.environ.pop("HELLOADA_PIPELINE_SHA", None)
+        else:
+            os.environ["HELLOADA_PIPELINE_SHA"] = previous
+    moved: list[dict[str, str]] = []
+    for tenant in result["tenants"]:
+        if tenant.get("status") == "failed":
+            print(f"[lane-advance] {tenant['tenant']} could not be advanced: {tenant.get('reason')}", flush=True)
+            moved.append({"tenant": str(tenant["tenant"]), "reason": str(tenant.get("reason") or "")})
+            continue
+        changes = [change for change in tenant.get("changes") or [] if change.get("action") != "unchanged"]
+        if not changes:
+            continue
+        print(
+            f"[lane-advance] {tenant['tenant']}: "
+            + ", ".join(f"{change['branch']}:{change['path']}={change['action']}" for change in changes),
+            flush=True,
+        )
+        moved.append({"tenant": str(tenant["tenant"]), "changes": str(len(changes))})
+    return moved
 
 
 def queue_shared_runtime_fanout(
@@ -537,6 +705,15 @@ def main() -> int:
             flush=True,
         )
         failures = 0
+        if not api_request:
+            # The queued request is the operator's override and stays authoritative
+            # when present. Without one, the running API has to follow official main
+            # on its own: the API slot's runtime identity is what the deploy lanes
+            # are handed as their control revision, so a slot that lags main hands
+            # every tenant a stale Mailflare schema and refuses correct ledgers.
+            # Reaching that by hand left the platform declaring a runtime the fleet
+            # had already moved past.
+            api_request = automatic_api_request(mirror, args.root, sha)
         if api_request:
             ancestry = subprocess.run(
                 ["git", "-C", str(mirror), "merge-base", "--is-ancestor",
@@ -701,6 +878,18 @@ def main() -> int:
             )
         except Exception as error:
             print(f"[runtime-rollout] planning or queue commit failed: {type(error).__name__}: {error}", flush=True)
+            failures += 1
+        # The runtime fan-out advances the Worker; this advances the lane those
+        # Workers release through. Same timer, same snapshot, both idempotent.
+        try:
+            moved = advance_release_lanes(
+                args.root, snapshot, environment, sha,
+                Path("/SOCIAL/configs/site-agent-api/config.yaml"),
+            )
+            if moved:
+                print(f"[lane-advance] {len(moved)} repositories advanced onto {sha[:8]}", flush=True)
+        except Exception as error:
+            print(f"[lane-advance] failed: {type(error).__name__}: {error}", flush=True)
             failures += 1
         return int(failures != 0)
 
