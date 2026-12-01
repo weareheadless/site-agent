@@ -604,6 +604,39 @@ def _cmd_provision_email(args: argparse.Namespace) -> int:
     return 0 if receipt.get("state") == "active" else 1
 
 
+def _cmd_prepare_build(args: argparse.Namespace) -> int:
+    """Materialize one tenant revision into a tree that builds like its release."""
+    from .application.prepare_build import PrepareBuildError, prepare_build
+
+    config, _sources = load(args.config)
+    settings = config.get("source_deployment") if isinstance(config.get("source_deployment"), dict) else {}
+    try:
+        result = prepare_build(
+            checkout=args.directory,
+            ref=args.ref,
+            settings=settings,
+            env=dict(os.environ),
+        )
+    except PrepareBuildError as exc:
+        print(f"[site-agent] prepare-build stopped: {exc}", file=sys.stderr)
+        return 1
+    print(f"prepared {result['commit'][:12]} at {result['directory']}")
+    print(f"shared runtime {result['sharedRuntimeFingerprint'][:12]} "
+          f"(copied {result['overlayCopied']}, removed {result['overlayRemoved']})")
+    print(f"dependencies {'installed' if result['dependenciesInstalled'] else 'already exact'}")
+    if result["uncommitted"]:
+        print(
+            f"note: {len(result['uncommitted'])} uncommitted path(s) are not in this build "
+            "(it is one commit, exactly as a release ships it):"
+        )
+        for path in result["uncommitted"][:10]:
+            print(f"  {path}")
+        if len(result["uncommitted"]) > 10:
+            print(f"  … and {len(result['uncommitted']) - 10} more")
+    print("run typecheck and build there: npm run typecheck && npm run build")
+    return 0
+
+
 def _cmd_init_site(args: argparse.Namespace) -> int:
     root = initialize_payload_site(args.directory, args.name, args.url)
     print(f"initialized canonical Payload site: {root}")
@@ -1124,6 +1157,13 @@ def main(argv: list[str] | None = None) -> int:
     init_parser.add_argument("--directory", required=True, help="empty customer website directory")
     init_parser.add_argument("--name", default="New Website", help="customer website name")
     init_parser.add_argument("--url", default="", help="public website URL")
+    prepare_parser = sub.add_parser(
+        "prepare-build",
+        parents=[common],
+        help="materialize one tenant revision into a tree that builds like its release",
+    )
+    prepare_parser.add_argument("--directory", required=True, help="tenant repository checkout")
+    prepare_parser.add_argument("--ref", default="HEAD", help="revision to prepare; defaults to HEAD")
     r2_parser = sub.add_parser("provision-r2", parents=[common], help="create a private customer-scoped Cloudflare R2 bucket and credential")
     r2_parser.add_argument("--instance", required=True, help="stable lowercase customer instance slug")
     r2_parser.add_argument("--account-id", required=True, help="Cloudflare account ID")
@@ -1239,6 +1279,7 @@ def main(argv: list[str] | None = None) -> int:
     handlers = {"check": _cmd_check, "once": _cmd_once, "run": _cmd_run, "serve": _cmd_serve, "api": _cmd_api,
                 "adopt-release-readiness": _cmd_adopt_release_readiness,
                 "init-site": _cmd_init_site,
+                "prepare-build": _cmd_prepare_build,
                 "provision-r2": _cmd_provision_r2, "provision-seo": _cmd_provision_seo,
                 "provision-email": _cmd_provision_email,
                 "reconcile-email-routing": _cmd_reconcile_email_routing,

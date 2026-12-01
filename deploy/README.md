@@ -714,6 +714,21 @@ The shared-runtime build runs the canonical Payload contract generator after app
 
 This does not make separate Cloudflare Workers share one deployed bundle. Each Worker must still be generated and promoted with its tenant-specific design/content, but the VPS automates that work from one Site-Agent change—there is no per-tenant repo engineering step. Do not deploy customer Workers using local Wrangler commands; use the queue and inspect the matching run receipt plus helloada-release.service journal.
 
+### Building a tenant locally
+
+A tenant repository is not buildable on its own, by design. The platform supplies two things a release adds and the repository never carries: the shared runtime (overlaid by `apply_preview_runtime_overlay`) and the generated Payload contract, presentation inventory and Wrangler pins (`generate-payload-contract.mjs`). The seeded `src/app/sitemap.ts` imports `presentationRoutes` from the overlay, and the content and assistant modules import the generated inventories, so a bare checkout fails typecheck on files the release itself writes. That error is the checkout's, not the site's, and it is the same in every tenant repository.
+
+Build the way the release builds instead:
+
+```bash
+site-agent --config /SOCIAL/configs/site-agent-api/config.yaml \
+  prepare-build --directory /path/to/tenant-checkout [--ref origin/main]
+```
+
+The command materializes one exact revision into a disposable Git worktree beside the checkout (`site-agent-build-<sha12>`), applies the canonical overlay, installs the lockfile with the pinned Node/npm, and generates the contract. Run `npm run typecheck` and `npm run build` in the printed directory. The developer's checkout is never modified, the worktree is reused for the same revision, and `node_modules` is reinstalled only when the post-overlay lockfile changes. Install runs without `NODE_ENV=production`, because `npm ci` under it omits the devDependencies the typecheck and build need.
+
+This is tooling, not runtime: it lives in `application/prepare_build.py`, outside the shared-runtime fingerprint, so changing it never fans out a tenant release. It refuses to run from an installed wheel, because the fingerprint it stamps is computed from the `deploy/shared-runtime-overlay.json` bytes of a checkout.
+
 ## Durable Object lifecycle and rollout contract
 
 Cloudflare Durable Object migrations are not compatible with Worker version upload. The release runner derives an identity from the exact ordered Durable Object migration config for each tenant. If no successful receipt proves that identity has already been applied, the canary/tenant release selects the explicit `atomic` mode before any deployment command. It verifies the completed build artifact, applies and verifies the exact queued Payload schema, then runs `opennextjs-cloudflare deploy` once with the same tenant secrets, release SHA, Turnstile variable and release tag used by the versioned path. This deploy is immediately live; it is not an upload retry or an automatic fallback.
