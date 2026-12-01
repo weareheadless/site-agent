@@ -1,8 +1,8 @@
 {
   "releases": {
     "casamigo": {
-      "id": "rel-20261201162214-casamigo-image-truth-and-plain-voice",
-      "sha": "cb05fb7b52a4ba59b1a7d6209757ad6714e0e22c"
+      "id": "rel-20261201181211-casamigo-reading-sheet-fix",
+      "sha": "dbbb4591acc899ccf806cd92eb98150e3002ea24"
     },
     "inmersion-freediving-bb2a4e404a7fcea4": {
       "id": "runtime-20261129221555-f5f32e08",
