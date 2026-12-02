@@ -2120,6 +2120,32 @@ def create_workspace_api_app(
         """
         return {"ok": True}
 
+    @app.get("/v1/public/portfolio")
+    def public_portfolio():
+        """The marketing site's live portfolio: declared sites, percentages only.
+
+        Unauthenticated because it is public by construction: the payload holds
+        no tenant data, no traffic volume and no page URLs, only the sites the
+        host config marks visible. It is cached in-process and at the edge.
+        """
+        from ..application.portfolio import PortfolioError, public_portfolio as build
+
+        try:
+            payload = build(host_config, host_env)
+        except PortfolioError as exc:
+            return JSONResponse(
+                {"error": str(exc)},
+                status_code=503,
+                headers={"Cache-Control": "no-store"},
+            )
+        return JSONResponse(
+            payload,
+            headers={
+                "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=900",
+                "Access-Control-Allow-Origin": "*",
+            },
+        )
+
     register_workspace_routes(
         app,
         config=host_config,
