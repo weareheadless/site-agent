@@ -90,7 +90,13 @@ def _fetch_source(section: Mapping[str, Any], env: Mapping[str, str], domains: l
     query = urllib.parse.urlencode({"domains": ",".join(domains)})
     request = urllib.request.Request(
         f"{url}{'&' if '?' in url else '?'}{query}",
-        headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/json",
+            # The edge in front of CrawlSEO rejects the default Python agent as
+            # a bot. Name the caller so the request is attributable, not hidden.
+            "User-Agent": "SiteAgent/1.0 (+https://weareheadless.com)",
+        },
     )
     try:
         with urllib.request.urlopen(request, timeout=15) as response:
