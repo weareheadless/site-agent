@@ -66,5 +66,9 @@ test('the shipped template is a website the release gate can accept', async () =
   // A fresh site declares its home route from committed source: the optional
   // catch-all that used to own "/" is gone, so "/" is a real page. The release
   // gate refuses a payload-profile site without it while websitePresent is false.
-  assert.deepEqual(routes, ['/'])
+  //
+  // The inventory is the list of committed pages, so a site that publishes more
+  // of them — localized routes, an about page — is still a website the gate can
+  // accept. The invariant is the home route, not an exact list.
+  assert.ok(routes.includes('/'), 'the template must ship a committed home route')
 })
