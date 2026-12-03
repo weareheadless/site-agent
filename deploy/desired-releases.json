@@ -1,8 +1,12 @@
 {
   "releases": {
     "casamigo": {
-      "id": "rel-20261201201252-casamigo-memo-inline",
-      "sha": "7b48f011de215d864d6c79600c2000615d8d053c"
+      "id": "rel-20261203194500-casamigo-media-owner-note",
+      "sha": "5fd6f45f20fbb4afd5a463fcc10e15c3e878f8a5",
+      "schemaMigration": {
+        "fromLedgerIdentity": "ce50d26b7971f18371c9f25ac80d140bd02c988bdf553b8a4fc3644595c1fe83",
+        "targetMigrationHead": "8c1d0eb06deb0b1488570afeba0a79b4f598325d76ff5a4c16d076e924165c5f"
+      }
     },
     "inmersion-freediving-bb2a4e404a7fcea4": {
       "id": "runtime-20261129221555-f5f32e08",
