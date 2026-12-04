@@ -1539,8 +1539,12 @@ def enforce_payload_migrations(checkout: Path, customer: dict[str, Any], env: di
         template = validate_payload_migrations(checkout)
     except PayloadContractError as error:
         raise RuntimeError(str(error)) from error
-    if template["migrationHead"] != customer["migrationHead"]:
-        raise RuntimeError("checked-out Payload migration chain differs from the registered tenant contract")
+    # The migration chain is platform-owned: it is materialized from the
+    # control checkout by the shared-runtime overlay, and the registry's stored
+    # head is only the value a previous release observed. Comparing the two
+    # compares a live chain with its own stale copy, so a platform migration
+    # could never reach a tenant. The applicable question is answered against
+    # the live database below, not against a stored hash.
     expected = [str(entry["name"]) for entry in template["migrations"]]
     if initialization_head is not None and migration_from_ledger is not None:
         raise RuntimeError("schema initialization and an existing-tenant migration are mutually exclusive")
@@ -1559,10 +1563,18 @@ def enforce_payload_migrations(checkout: Path, customer: dict[str, Any], env: di
         raise RuntimeError("bootstrap retry found a non-empty D1 without the exact completed initial migration chain")
     elif applied != expected:
         is_prefix = bool(applied) and len(applied) < len(expected) and expected[:len(applied)] == applied
-        if not is_prefix or migration_from_ledger is None:
-            raise RuntimeError("existing tenant D1 differs from the committed chain; an explicit exact schema-migration request is required")
-        if migration_ledger_head(applied) != migration_from_ledger:
+        if not is_prefix:
+            raise RuntimeError(
+                "existing tenant D1 is not a prefix of the committed migration chain; "
+                "this is a divergent ledger and needs an operator, not a release"
+            )
+        if migration_from_ledger is not None and migration_ledger_head(applied) != migration_from_ledger:
             raise RuntimeError("tenant D1 migration ledger changed after the schema-migration request was approved")
+        # A tenant whose ledger is a strict prefix is simply behind the platform
+        # chain, which is the normal state after the platform adds a migration.
+        # The chain is platform-owned, so catching that tenant up is part of the
+        # ordinary release: requiring a hand-written queue entry here is what
+        # left every site frozen at the schema of its own creation date.
         stage("migrate-schema")
         run_payload_migration(checkout, customer, worker_config, env, base, manifest, tenant, temporary_directory)
         tables, applied = applied_payload_migrations(customer, env)

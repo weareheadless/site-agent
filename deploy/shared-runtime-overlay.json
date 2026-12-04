@@ -76,7 +76,9 @@
     "src/site/assistant.example.json",
     "worker.ts"
   ],
-  "copyTrees": [],
+  "copyTrees": [
+    "src/migrations"
+  ],
   "remove": [
     "src/app/api/helloada/bookings/route.ts",
     "src/components/admin/HelloAdaLoginRedirect.tsx",

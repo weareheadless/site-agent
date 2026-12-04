@@ -2293,14 +2293,48 @@ def test_existing_tenant_migration_rejects_missing_or_changed_ledger(monkeypatch
     assert calls == []
 
 
-def test_existing_tenant_migration_refuses_to_mutate_without_an_explicit_request(monkeypatch, tmp_path):
+def test_behind_tenant_is_caught_up_by_the_ordinary_release(monkeypatch, tmp_path):
+    """A strict-prefix ledger is simply behind the platform chain.
+
+    The chain is platform-owned, so catching that tenant up is part of the
+    release. Requiring a hand-written queue entry here is what left every site
+    frozen at the schema of its own creation date.
+    """
     expected = [entry["name"] for entry in TEMPLATE_MANIFEST["migrations"]]
-    monkeypatch.setattr(release, "applied_payload_migrations", lambda *args: (["pages", "payload_migrations"], expected[:1]))
+    migrated: list[str] = []
+
+    def fake_migrate(*args):
+        migrated.append("migrated")
+        return {"applied": expected}
+
+    monkeypatch.setattr(
+        release, "applied_payload_migrations",
+        lambda *args: (["pages", "payload_migrations"],
+                       expected if migrated else expected[:1]),
+    )
+    monkeypatch.setattr(release, "run_payload_migration", fake_migrate)
+    applied = release.enforce_payload_migrations(
+        TEMPLATE, CUSTOMER, {}, None, None, {}, {}, "oceanicvibes", lambda _: None,
+        WORKER_CONFIG, tmp_path,
+    )
+    assert applied == expected
+    assert migrated == ["migrated"]
+
+
+def test_a_divergent_ledger_still_refuses_to_mutate(monkeypatch, tmp_path):
+    """A ledger the platform cannot reconstruct is an operator decision."""
+    expected = [entry["name"] for entry in TEMPLATE_MANIFEST["migrations"]]
+    divergent = list(reversed(expected[:2]))
+    monkeypatch.setattr(
+        release, "applied_payload_migrations",
+        lambda *args: (["pages", "payload_migrations"], divergent),
+    )
     monkeypatch.setattr(release, "run", lambda *args: pytest.fail("unexpected Payload migration"))
-    with pytest.raises(RuntimeError, match="explicit exact schema-migration request"):
+    with pytest.raises(RuntimeError, match="divergent|prefix"):
         release.enforce_payload_migrations(
             TEMPLATE, CUSTOMER, {}, None, None, {}, {}, "oceanicvibes", lambda _: None,
-         WORKER_CONFIG, tmp_path)
+            WORKER_CONFIG, tmp_path,
+        )
 
 
 def test_completed_schema_migration_request_is_idempotent(monkeypatch, tmp_path):

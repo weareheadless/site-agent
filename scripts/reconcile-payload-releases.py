@@ -182,6 +182,11 @@ def validate_queue(queue: dict, registry: dict) -> None:
     for tenant, request in queue["releases"].items():
         if tenant not in registry["customers"] or not isinstance(request, dict):
             raise ValueError("unregistered tenant in release queue")
+        # schemaMigration is accepted only so an already-queued entry keeps
+        # working. It is no longer required: the migration chain is
+        # platform-owned, and a tenant whose ledger is a strict prefix of it is
+        # caught up by the ordinary release. An exact migration is refused for
+        # a tenant whose ledger diverged, because that is an operator decision.
         permitted = (
             {"id", "sha"},
             {"id", "sha", "approvalId"},

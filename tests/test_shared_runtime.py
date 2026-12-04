@@ -115,7 +115,6 @@ def test_shared_overlay_updates_runtime_and_preserves_tenant_owned_content(tmp_p
     preview_renderer_before = preview_renderer_path.read_bytes()
     manifest_before = (checkout / "template-manifest.json").read_bytes()
     design_before = (checkout / "src/components/site/TenantSections.tsx").read_bytes()
-    migration_before = (checkout / "src/migrations/tenant-migration.ts").read_bytes()
 
     canonical_customer = CANONICAL_CUSTOMER
     result = apply_shared_runtime_overlay(
@@ -172,7 +171,11 @@ def test_shared_overlay_updates_runtime_and_preserves_tenant_owned_content(tmp_p
     assert "src/app/(frontend)/helloada-preview/[token]/page.tsx" in result["copiedPaths"]
     assert preview_renderer_path.read_bytes() == preview_renderer_before
     assert "src/lib/helloada-preview-renderer.tsx" not in result["copiedPaths"]
-    assert (checkout / "src/migrations/tenant-migration.ts").read_bytes() == migration_before
+    # The migration chain is platform-owned now: the overlay replaces the
+    # tenant's snapshot with the canonical chain instead of leaving a stale
+    # copy behind. This tenant-owned file is not part of that chain, so it goes.
+    assert not (checkout / "src/migrations/tenant-migration.ts").exists()
+    assert "src/migrations/tenant-migration.ts" in result["removedPaths"]
     package = json.loads((checkout / "package.json").read_text())
     lock = json.loads((checkout / "package-lock.json").read_text())
     manifest = json.loads((TEMPLATE / "template-manifest.json").read_text())

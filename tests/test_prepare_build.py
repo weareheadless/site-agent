@@ -260,6 +260,12 @@ def test_a_failed_step_is_reported_with_its_own_output(checkout: Path, tmp_path:
         )
 
 
+def tree_git_files(root: Path, tree: str) -> list[str]:
+    """Every file a copyTree expands to, matching the overlay's own enumeration."""
+    directory = root / tree
+    return [path.relative_to(root).as_posix() for path in sorted(directory.rglob("*")) if path.is_file()]
+
+
 def test_the_overlay_is_the_canonical_one_not_a_local_copy(checkout: Path, tmp_path: Path):
     """The prepared tree must carry the platform's exact runtime bytes."""
     target = tmp_path / "build"
@@ -269,10 +275,17 @@ def test_the_overlay_is_the_canonical_one_not_a_local_copy(checkout: Path, tmp_p
     # The canonical manifest declares these; a hand-rolled copy would miss them.
     assert result["overlayCopied"] > 0
     assert (target / "src/lib/content-routes.ts").is_file()
+    assert (target / "src/migrations").is_dir()
     manifest = json.loads(
         (Path(__file__).resolve().parents[1] / "deploy/shared-runtime-overlay.json").read_text()
     )
-    assert result["overlayCopied"] == len(manifest["copy"])
+    # copyTrees expand to explicit files, so the count is every declared path
+    # plus the contents of every declared tree.
+    template = Path(__file__).resolve().parents[1] / "src/site_agent/templates/next-payload"
+    tree_files = [
+        path for tree in manifest["copyTrees"] for path in [*tree_git_files(template, tree)]
+    ]
+    assert result["overlayCopied"] == len(manifest["copy"]) + len(tree_files)
 
 
 def test_the_owner_checkout_is_never_modified(checkout: Path, tmp_path: Path):

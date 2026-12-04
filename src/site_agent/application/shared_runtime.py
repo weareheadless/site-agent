@@ -51,7 +51,6 @@ _RETIRED_VARS = {"HELLOADA_MESSAGES_QUEUE_NAME", "HELLOADA_MESSAGES_DLQ_NAME", "
 _FORBIDDEN_PATHS = (
     Path("template-manifest.json"),
     Path("helloada-content-contract.json"),
-    Path("src/migrations"),
     Path("src/components/site"),
 )
 
@@ -620,6 +619,22 @@ def apply_shared_runtime_overlay(
         target = _safe_path(tenant_root, raw_path)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
+    # A copied tree is the platform's chain, not a merge with whatever snapshot
+    # the tenant repository happened to carry. A stale file left behind would
+    # still be compiled, and the migration index would then disagree with the
+    # files on disk. Remove anything in the tree the platform does not declare.
+    pruned: list[str] = []
+    for raw_tree in manifest["copyTrees"]:
+        directory = _safe_path(tenant_root, raw_tree)
+        for existing in sorted(directory.rglob("*")):
+            if existing.is_dir():
+                continue
+            relative = existing.relative_to(tenant_root).as_posix()
+            if relative not in tree_files:
+                if existing.is_symlink():
+                    raise SharedRuntimeError(f"tenant runtime tree contains a symlink: {relative}")
+                existing.unlink()
+                pruned.append(relative)
     for raw_path in manifest["remove"]:
         target = _safe_path(tenant_root, raw_path)
         if target.is_symlink():
@@ -640,9 +655,9 @@ def apply_shared_runtime_overlay(
         "fingerprint": runtime_fingerprint,
         "wranglerSha256": config_hash,
         "copiedPaths": sorted(list(manifest["copy"]) + tree_files),
-        "removedPaths": sorted(manifest["remove"]),
+        "removedPaths": sorted(list(manifest["remove"]) + pruned),
         "migratedPaths": migrated,
-        "changedPaths": sorted(set(manifest["copy"]) | set(tree_files) | set(manifest["remove"]) | set(migrated) | {
+        "changedPaths": sorted(set(manifest["copy"]) | set(tree_files) | set(manifest["remove"]) | set(pruned) | set(migrated) | {
             "wrangler.jsonc", "package.json", "package-lock.json",
             "template-manifest.json", "helloada-content-contract.json",
             # Derived from the tenant app tree by generate-payload-contract.
