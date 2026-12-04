@@ -1,32 +1,29 @@
 {
   "releases": {
     "casamigo": {
-      "id": "rel-20261203194500-casamigo-media-owner-note",
+      "id": "runtime-20261204042709-7bbd01cc",
       "sha": "5fd6f45f20fbb4afd5a463fcc10e15c3e878f8a5",
-      "schemaMigration": {
-        "fromLedgerIdentity": "ce50d26b7971f18371c9f25ac80d140bd02c988bdf553b8a4fc3644595c1fe83",
-        "targetMigrationHead": "8c1d0eb06deb0b1488570afeba0a79b4f598325d76ff5a4c16d076e924165c5f"
-      }
+      "sharedRuntimeFingerprint": "59ce96266c71a451630e79f9ce6be5ba1ad298eed1afb52ac049df422ab5f28e"
     },
     "inmersion-freediving-bb2a4e404a7fcea4": {
-      "id": "runtime-20261129221555-f5f32e08",
-      "sha": "d581a8d847740d9f3b66cbcf12d4a86763ae9135",
-      "sharedRuntimeFingerprint": "783f43650abfbf9a7a97d55efaa65301fd4305e00d5161bc3218e530bffe423f"
+      "id": "runtime-20261204042710-9e3a24fa",
+      "sha": "895fcc5bb603e0175097ea439ae28b16f793594b",
+      "sharedRuntimeFingerprint": "59ce96266c71a451630e79f9ce6be5ba1ad298eed1afb52ac049df422ab5f28e"
     },
     "oceanicvibes": {
-      "id": "runtime-20261129221558-c6aaf04b",
+      "id": "runtime-20261204042711-59f18bd5",
       "sha": "4d99543a3112abe68c67b572f49efa183f6c4b5a",
-      "sharedRuntimeFingerprint": "783f43650abfbf9a7a97d55efaa65301fd4305e00d5161bc3218e530bffe423f"
+      "sharedRuntimeFingerprint": "59ce96266c71a451630e79f9ce6be5ba1ad298eed1afb52ac049df422ab5f28e"
     },
     "site-be8225c72f3ba01a": {
-      "id": "runtime-20261129221558-c1f45ed5",
+      "id": "runtime-20261204042711-74aa0306",
       "sha": "0b51e5dcd516a07f7c4ec97f735411595fece5e6",
-      "sharedRuntimeFingerprint": "783f43650abfbf9a7a97d55efaa65301fd4305e00d5161bc3218e530bffe423f"
+      "sharedRuntimeFingerprint": "59ce96266c71a451630e79f9ce6be5ba1ad298eed1afb52ac049df422ab5f28e"
     },
     "site-ff8e9af06f56201f": {
-      "id": "runtime-20261129221558-8b9bd53f",
+      "id": "runtime-20261204042711-b5c8e41d",
       "sha": "4a5e393691658f5dd1515ff91640a08f7229f583",
-      "sharedRuntimeFingerprint": "783f43650abfbf9a7a97d55efaa65301fd4305e00d5161bc3218e530bffe423f"
+      "sharedRuntimeFingerprint": "59ce96266c71a451630e79f9ce6be5ba1ad298eed1afb52ac049df422ab5f28e"
     },
     "weareheadless": {
       "id": "20261203-browsable-hero-1",
