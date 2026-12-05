@@ -1,9 +1,8 @@
 {
   "releases": {
     "casamigo": {
-      "id": "runtime-20261204042709-7bbd01cc",
-      "sha": "5fd6f45f20fbb4afd5a463fcc10e15c3e878f8a5",
-      "sharedRuntimeFingerprint": "59ce96266c71a451630e79f9ce6be5ba1ad298eed1afb52ac049df422ab5f28e"
+      "id": "20261205-property-information-notice",
+      "sha": "9699c3bae153fd559061fba8cb1d5680d6c9f158"
     },
     "inmersion-freediving-bb2a4e404a7fcea4": {
       "id": "runtime-20261204042710-9e3a24fa",
