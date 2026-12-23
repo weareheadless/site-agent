@@ -44,7 +44,6 @@ guidance.
 | --- | --- |
 | `growth-owner-experience-implementation-plan.md` | Current owner-approved Growth contract |
 | `helloada-growth-workspace.md` | Growth owner decisions and evidence |
-| `centralized-intelligence-reference.md` | Shared intelligence initiative baseline |
 | `persona.md` | Ada's personality contract for onboarding |
 | `agent-coordination.md` | Issue claiming, review, board discipline |
 | `branch-hygiene.md` | Branch and worktree rules |

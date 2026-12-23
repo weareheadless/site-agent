@@ -79,7 +79,10 @@ proxy by default. Customer credentials never reach the browser.
 
 The goal is helping an owner win relevant customers, not reproducing every
 professional SEO console. This release exposes evidence we already store. The
-following are separate collection/application contracts, **not shipped claims**:
+following are separate collection/application contracts, **not shipped claims**.
+They belong to CrawlSEO, which owns research and SEO decisions
+(weareheadless/crawlseo `docs/SPEC.md`); this workspace shows CrawlSEO's results
+and builds no second opportunity store or ranking:
 
 1. **Opportunity workbench:** owner-approved competitor set, country-specific
    domain intersections and keyword gaps, SERP competitors, intent and local

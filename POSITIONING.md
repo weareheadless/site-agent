@@ -53,7 +53,7 @@ Price against the retainer, not against SaaS tiers. Flat, one-number tiers by *h
 |---|---|---|
 | Starter | $29/mo | audit + monthly report + edits on request |
 | Active | $59/mo | + weekly report/article + social post proposals |
-| Hands-off | $99/mo | + auto-publish within guardrails |
+| Hands-off | $99/mo | + Ada prepares and schedules everything; the owner approves each change (nothing goes live without approval) |
 
 LLM cost per light-use site ≈ $5–15/mo, so margins hold at the bottom tier.
 
@@ -82,3 +82,7 @@ Hero features, in priority order:
 1. **Weekly report** (plain language, from her senses + her own actions)
 2. **Editor chat** ("change the hero subtitle… add a section…" → preview → approve → commit)
 3. Audit / GA4 analysis underneath, feeding the report
+
+What Ada works on, and in what order, comes from CrawlSEO's story-led plan and its
+monthly review (weareheadless/crawlseo `docs/SPEC.md`); the weekly report says what
+that plan moved and does not pick the work.

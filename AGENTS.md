@@ -750,13 +750,16 @@ content, not an argument for keeping the assistant in the bundle.
 The first Worker version that introduces an unapplied Durable Object migration for a tenant must use the explicit atomic lifecycle path in `scripts/deploy-payload-customer.py`. Do not upload that candidate as a version and do not add an automatic deploy fallback. The runner applies the exact Payload migration/verifier gates before atomic deployment, supplies the same secrets/vars/SHA/tag as an ordinary release, persists the lifecycle identity/state in the tenant receipt, and verifies a new Cloudflare deployment at 100% before continuing. Receipts proving the same migration identity was applied select version upload plus verified promotion for all later releases. A changed lifecycle identity is a new atomic boundary.
 
 An `applying` or `outcome-unknown` receipt is a hard stop until the exact Cloudflare state is reconciled; never retry its release ID or infer lifecycle state. The atomic lifecycle migration is not reversible by reverting the Worker code. Canary validation still gates the automatic tenant batches, and every tenant uses the one central queue/timer without tenant-repository edits.
-# Centralized intelligence work
+# CrawlSEO and the owner's business data
 
-For the UI-001–UI-018 shared intelligence initiative, read
-`docs/centralized-intelligence-reference.md`, the linked canonical specification,
-and the owning issue/dependencies before implementation. Preserve this repository's
-existing CMS, approval, target and release contracts. The shared design is a reviewed implementation baseline;
-do not treat documentation as tenant activation or publication authorization.
+CrawlSEO owns research and SEO decisions: the story map, the plan and its order,
+and the monthly review. Its only plan is `docs/SPEC.md` in weareheadless/crawlseo.
+Business data (profile, services, owner statements, the story) is the owner's,
+edited and accepted in the weareheadless platform; CrawlSEO keeps the published
+copy that every lane reads. Site-Agent carries out accepted work and does not set
+SEO priority. The earlier UI-001–UI-018 centralized-intelligence baseline is
+superseded by that spec. Preserve this repository's existing CMS, approval,
+target and release contracts.
 
 ## Agent task coordination
 

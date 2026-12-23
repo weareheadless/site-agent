@@ -1,6 +1,8 @@
 # Growth: an expert service with a simple owner experience
 
 Status: active implementation contract. Shared-code implementation is underway; production acceptance remains open until CI, registered release receipts, live customer checks and backlog reconciliation are evidenced below.
+
+SEO selection and order are CrawlSEO's (weareheadless/crawlseo `docs/SPEC.md`): Ada prepares CrawlSEO's owner-accepted work in CrawlSEO's order and never re-ranks it, and nothing publishes without the owner's approval. Where this document says Ada selects or prioritizes SEO work, that spec wins.
 Date: 2026-10-15. Revised after authenticated acceptance of admin package 0.10.17 exposed a disconnected backlog.
 Canonical product repository: `weareheadless/site-agent`.
 Audience: the coding AI implementing the shared Growth workflow, API projection and Payload admin experience.
@@ -260,7 +262,7 @@ The owner must not need to classify opportunities, inspect execution states, sel
 
 The desired journey is:
 
-**Ada investigates → Ada prioritizes → Ada prepares a specific proposal → owner reviews → owner approves, requests changes or declines → Ada executes and verifies → owner sees the result.**
+**CrawlSEO proposes in its plan order → Ada investigates and prepares a specific proposal → owner reviews → owner approves, requests changes or declines → Ada executes and verifies → owner sees the result.**
 
 An investigation finding is not automatically an owner task. A proposed article topic is not a reviewable article. A saved draft is not ready merely because it exists. A published result is not complete until its effect is verified.
 
@@ -330,9 +332,9 @@ Use existing job leases/heartbeats and recovery facilities to detect abandoned e
 
 Escalate unrecoverable platform problems through the existing operator diagnostics/incident mechanism, with tenant, error category, affected work, last boundary and recovery ownership. The business owner receives a concise description of the practical impact. They must not be assigned an API error to approve or asked to press a generic repair button. Do not promise automatic recovery or a deadline unless it is backed by a real job and supported estimate.
 
-### Ada owns selection and preparation
+### CrawlSEO owns selection, Ada owns preparation
 
-Ada assesses the opportunity backlog, investigates where necessary and prepares the strongest eligible improvement under existing concurrency, entitlement and spending policy. She can conclude that an article is inappropriate, request a missing business fact, or defer weak evidence. Every deferral records why and what evidence/event/date will cause reassessment; do not repeatedly recycle an unchanged idea.
+Ada takes the next eligible item in CrawlSEO's plan order, investigates where necessary and prepares it under existing concurrency, entitlement and spending policy. She can conclude that an article is inappropriate, request a missing business fact, or defer weak evidence. Every deferral records why and what evidence/event/date will cause reassessment; do not repeatedly recycle an unchanged idea.
 
 Do not require the owner to select from 21 topics, launch keyword research or press “Run analysis” to make the included service function. Manual analysis remains a secondary capability. Prepare a small bounded set; do not generate 21 proposals at once or invent work to fill an empty inbox. When preparation has capacity, an analysis or resolved dependency must reliably dispatch the next eligible item without creating another scheduler.
 
@@ -489,9 +491,7 @@ No canned conversational examples or sample business recommendations belong in m
 
 ### 6.2 Prioritize before presenting
 
-Reuse the strategy service to consider business relevance, evidence quality/freshness, expected practical usefulness, effort, prerequisites, current owner decisions, recent changes and duplication. Do not present a numerical SEO score as the business decision.
-
-The output is an ordered canonical backlog plus a concise grounded rationale. Reuse existing priority and evidence fields where available; add only necessary fields. Do not create a separate ranking agent, score store or scheduler.
+The order is CrawlSEO's: its plan ranks the work from the owner's story (segment priority, page role, demand, urgency), and the owner reorders segments or dismisses items in the weareheadless platform. Ada keeps that order and builds no second ranking; she only sets aside what she cannot prepare now and says why. Do not present a numerical SEO score as the business decision. Do not create a separate ranking agent, score store or scheduler.
 
 Prioritization must distinguish:
 

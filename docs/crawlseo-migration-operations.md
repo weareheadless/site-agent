@@ -2,7 +2,10 @@
 
 ## Business-knowledge disposition
 
-CrawlSEO is the sole authority for canonical business knowledge and research.
+Business knowledge is the owner's: they edit and accept it in the weareheadless
+platform, and CrawlSEO keeps the published copy (business-knowledge revisions)
+that every lane reads. CrawlSEO owns research and SEO decisions
+(weareheadless/crawlseo `docs/SPEC.md`).
 The legacy site-agent `business_knowledge` table remains readable for historical
 traceability, but is retired from live paths: its application producer is
 fenced, design snapshots project `business_knowledge` from the CrawlSEO-backed
